@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oryn_peach_bg">#F7D9BE</color>
+    <color name="oryn_ivory">#FFF7EE</color>
+    <color name="oryn_golden_orange">#FF9A00</color>
+    <color name="oryn_amber">#F77F00</color>
+    <color name="oryn_deep_orange">#D9480F</color>
+    <color name="oryn_burgundy">#6A0D12</color>
+    <color name="oryn_espresso_text">#2B1009</color>
+    <color name="oryn_muted_brown">#7A5544</color>
+    <color name="oryn_button_brown">#6F331D</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

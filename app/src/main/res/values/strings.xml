@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Oryn</string>
+    <string name="tagline">A connection with deeper roots.</string>
+    <string name="welcome_subtitle">Built for meaningful connections, shared values, and thoughtful introductions.</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="privacy_assurance_title">Protected Intentional Space</string>
+    <string name="privacy_assurance_body">Oryn suggests compatible matches with respect for your privacy, faith values, and safety controls.</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_likes">Likes</string>
+    <string name="nav_matches">Matches</string>
+    <string name="nav_profile">Profile</string>
+    <string name="action_pass">Pass</string>
+    <string name="action_connect">Connect with Intention</string>
+    <string name="action_send_note">Send Note</string>
+    <string name="action_sign_out">Sign Out of Oryn</string>
+    <string name="mapbox_preview_notice">Live Mapbox tiles use MAPBOX_ACCESS_TOKEN; interactive discovery map preview is active.</string>
+    <string name="sign_up_cta">Create an account</string>
+    <string name="sign_up_title">Let\'s start with you.</string>
+    <string name="sign_up_subtitle">Share a few details to begin your thoughtful introduction on Oryn.</string>
+    <string name="sign_up_pledge">I confirm I am 18+ and agree to Oryn\'s respectful community covenant.</string>
+    <string name="already_have_account">Already have an account? Sign in</string>
+</resources>

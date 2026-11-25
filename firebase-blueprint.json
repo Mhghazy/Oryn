@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account, verification state, location coordinates, and discovery preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "email": { "type": "string", "description": "Private Google email address." },
+        "phoneNumber": { "type": "string", "description": "Private verified phone number." },
+        "phoneVerified": { "type": "boolean", "description": "Whether phone OTP verification succeeded." },
+        "phoneChannel": { "type": "string", "enum": ["sms", "whatsapp", "voice"], "description": "Preferred OTP delivery channel." },
+        "minAge": { "type": "integer", "description": "Minimum preferred match age." },
+        "maxAge": { "type": "integer", "description": "Maximum preferred match age." },
+        "maxDistanceKm": { "type": "integer", "description": "Maximum Mapbox discovery radius in kilometers." },
+        "locationPrecision": { "type": "string", "enum": ["neighborhood", "city", "regional"], "description": "Privacy precision for displayed location." },
+        "reachMode": { "type": "string", "enum": ["local", "regional", "worldwide"], "description": "Discovery reach scope." },
+        "discreetMode": { "type": "boolean", "description": "Whether discreet privacy mode is active." },
+        "latitude": { "type": "number", "description": "User discovery center latitude." },
+        "longitude": { "type": "number", "description": "User discovery center longitude." },
+        "cityName": { "type": "string", "description": "Resolved city name from Mapbox or GPS." },
+        "neighborhoodName": { "type": "string", "description": "Resolved neighborhood name." },
+        "onboardingComplete": { "type": "boolean", "description": "Whether onboarding steps are completed." },
+        "passedUids": { "type": "array", "description": "Bounded list of dismissed profile UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "phoneVerified", "minAge", "maxAge", "maxDistanceKm",
+        "locationPrecision", "reachMode", "discreetMode", "latitude", "longitude",
+        "cityName", "onboardingComplete", "createdAt", "updatedAt"
+      ]
+    },
+    "DiscoveryProfile": {
+      "title": "DiscoveryProfile",
+      "description": "Publicly discoverable Oryn dating profile without private email or phone PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "First name or public display name." },
+        "age": { "type": "integer", "description": "User age (18..99)." },
+        "gender": { "type": "string", "description": "Gender identity." },
+        "maritalStatus": { "type": "string", "description": "Relationship / marital history." },
+        "bio": { "type": "string", "description": "Short personal introduction." },
+        "faith": { "type": "string", "description": "Primary faith or worldview." },
+        "practiceLevel": { "type": "string", "description": "Practice commitment level." },
+        "heritage": { "type": "string", "description": "Cultural and ethnic roots." },
+        "occupation": { "type": "string", "description": "Career or profession." },
+        "education": { "type": "string", "description": "Education background." },
+        "cityName": { "type": "string", "description": "Public city label." },
+        "neighborhoodName": { "type": "string", "description": "Optional public neighborhood label." },
+        "latitude": { "type": "number", "description": "Approximate latitude for distance calculation." },
+        "longitude": { "type": "number", "description": "Approximate longitude for distance calculation." },
+        "lifestyleTags": { "type": "array", "description": "Bounded list of values and lifestyle tags." },
+        "promptQuestion": { "type": "string", "description": "Selected personal prompt title." },
+        "promptAnswer": { "type": "string", "description": "User answer to the prompt." },
+        "photoUrl": { "type": "string", "description": "Primary avatar or portrait URI." },
+        "phoneVerified": { "type": "boolean", "description": "Trust badge indicating phone verification." },
+        "photoVerified": { "type": "boolean", "description": "Trust badge indicating photo framing check." },
+        "discoverable": { "type": "boolean", "description": "Whether profile appears in Discover queries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "displayName", "age", "gender", "faith", "cityName",
+        "latitude", "longitude", "phoneVerified", "photoVerified",
+        "discoverable", "createdAt", "updatedAt"
+      ]
+    },
+    "ConnectionLike": {
+      "title": "ConnectionLike",
+      "description": "Intentional connection request with optional opening note between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "description": "Sender UID." },
+        "toUid": { "type": "string", "description": "Recipient UID." },
+        "participantUids": { "type": "array", "description": "Pair [fromUid, toUid] for rule scoping." },
+        "fromDisplayName": { "type": "string", "description": "Sender display name." },
+        "fromAge": { "type": "integer", "description": "Sender age." },
+        "fromCity": { "type": "string", "description": "Sender city." },
+        "fromPhotoUrl": { "type": "string", "description": "Sender photo URL." },
+        "toDisplayName": { "type": "string", "description": "Recipient display name." },
+        "toPhotoUrl": { "type": "string", "description": "Recipient photo URL." },
+        "note": { "type": "string", "description": "Thoughtful opening note." },
+        "promptQuestion": { "type": "string", "description": "Prompt referenced by the note." },
+        "status": { "type": "string", "enum": ["pending", "accepted", "passed"], "description": "Connection status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "fromUid", "toUid", "participantUids", "fromDisplayName",
+        "fromAge", "fromCity", "toDisplayName", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "MatchThread": {
+      "title": "MatchThread",
+      "description": "Mutual connection conversation room between two verified Oryn users.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array", "description": "Sorted pair of two participant UIDs." },
+        "createdByUid": { "type": "string", "description": "UID that initiated or accepted the match." },
+        "userAId": { "type": "string", "description": "First participant UID." },
+        "userAName": { "type": "string", "description": "First participant display name." },
+        "userAPhoto": { "type": "string", "description": "First participant photo." },
+        "userBId": { "type": "string", "description": "Second participant UID." },
+        "userBName": { "type": "string", "description": "Second participant display name." },
+        "userBPhoto": { "type": "string", "description": "Second participant photo." },
+        "icebreakerPrompt": { "type": "string", "description": "Shared prompt context." },
+        "icebreakerNote": { "type": "string", "description": "Initial thoughtful note." },
+        "lastMessage": { "type": "string", "description": "Preview text of the latest chat message." },
+        "lastSenderUid": { "type": "string", "description": "UID of the sender of the latest message." },
+        "lastMessageAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest message." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "participantUids", "createdByUid", "userAId", "userAName",
+        "userBId", "userBName", "lastMessage", "createdAt", "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message inside a match conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "UID of message author." },
+        "participantUids": { "type": "array", "description": "Denormalized participant UIDs from parent match." },
+        "text": { "type": "string", "description": "Message body." },
+        "messageType": { "type": "string", "enum": ["text", "prompt_reply"], "description": "Message category." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["senderUid", "participantUids", "text", "messageType", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account settings, phone verification status, and discovery coordinates."
+    },
+    "/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/DiscoveryProfile" },
+      "description": "Publicly discoverable user profiles without email or phone PII."
+    },
+    "/likes/{likeId}": {
+      "schema": { "$ref": "#/entities/ConnectionLike" },
+      "description": "Intentional likes and notes shared between two users."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchThread" },
+      "description": "Mutual match threads for real-time messaging."
+    },
+    "/matches/{matchId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time chat messages nested under a match thread."
+    }
+  }
+}

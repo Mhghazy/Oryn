@@ -1,0 +1,6 @@
+{
+  "name": "Oryn",
+  "description": "Intentional dating app featuring real-time chat, Mapbox location-based matching, and secure user verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

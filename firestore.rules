@@ -1,0 +1,307 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32)) &&
+             data.phoneVerified is bool &&
+             (!('phoneChannel' in data) || (data.phoneChannel in ['sms', 'whatsapp', 'voice'])) &&
+             data.minAge is int && data.minAge >= 18 && data.minAge <= 99 &&
+             data.maxAge is int && data.maxAge >= data.minAge && data.maxAge <= 99 &&
+             data.maxDistanceKm is int && data.maxDistanceKm >= 5 && data.maxDistanceKm <= 500 &&
+             data.locationPrecision in ['neighborhood', 'city', 'regional'] &&
+             data.reachMode in ['local', 'regional', 'worldwide'] &&
+             data.discreetMode is bool &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.cityName is string && data.cityName.size() <= 100 &&
+             (!('neighborhoodName' in data) || (data.neighborhoodName is string && data.neighborhoodName.size() <= 100)) &&
+             data.onboardingComplete is bool &&
+             (!('passedUids' in data) || isValidStringList(data.passedUids, 100)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDiscoveryProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.age is int && data.age >= 18 && data.age <= 99 &&
+             data.gender is string && data.gender.size() >= 1 && data.gender.size() <= 40 &&
+             (!('maritalStatus' in data) || (data.maritalStatus is string && data.maritalStatus.size() <= 60)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 500)) &&
+             data.faith is string && data.faith.size() >= 1 && data.faith.size() <= 60 &&
+             (!('practiceLevel' in data) || (data.practiceLevel is string && data.practiceLevel.size() <= 60)) &&
+             (!('heritage' in data) || (data.heritage is string && data.heritage.size() <= 100)) &&
+             (!('occupation' in data) || (data.occupation is string && data.occupation.size() <= 80)) &&
+             (!('education' in data) || (data.education is string && data.education.size() <= 80)) &&
+             data.cityName is string && data.cityName.size() >= 1 && data.cityName.size() <= 100 &&
+             (!('neighborhoodName' in data) || (data.neighborhoodName is string && data.neighborhoodName.size() <= 100)) &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             (!('lifestyleTags' in data) || isValidStringList(data.lifestyleTags, 12)) &&
+             (!('promptQuestion' in data) || (data.promptQuestion is string && data.promptQuestion.size() <= 120)) &&
+             (!('promptAnswer' in data) || (data.promptAnswer is string && data.promptAnswer.size() <= 400)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.phoneVerified is bool &&
+             data.photoVerified is bool &&
+             data.discoverable is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLike(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.fromUid != data.toUid &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] == data.fromUid &&
+             data.participantUids[1] == data.toUid &&
+             data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 60 &&
+             data.fromAge is int && data.fromAge >= 18 && data.fromAge <= 99 &&
+             data.fromCity is string && data.fromCity.size() <= 100 &&
+             (!('fromPhotoUrl' in data) || (data.fromPhotoUrl is string && data.fromPhotoUrl.size() <= 500)) &&
+             data.toDisplayName is string && data.toDisplayName.size() >= 1 && data.toDisplayName.size() <= 60 &&
+             (!('toPhotoUrl' in data) || (data.toPhotoUrl is string && data.toPhotoUrl.size() <= 500)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+             (!('promptQuestion' in data) || (data.promptQuestion is string && data.promptQuestion.size() <= 120)) &&
+             data.status in ['pending', 'accepted', 'passed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMatch(data) {
+      return data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.participantUids[0] != data.participantUids[1] &&
+             data.createdByUid is string && data.createdByUid in data.participantUids &&
+             data.userAId is string && data.userAId in data.participantUids &&
+             data.userAName is string && data.userAName.size() >= 1 && data.userAName.size() <= 60 &&
+             (!('userAPhoto' in data) || (data.userAPhoto is string && data.userAPhoto.size() <= 500)) &&
+             data.userBId is string && data.userBId in data.participantUids &&
+             data.userBName is string && data.userBName.size() >= 1 && data.userBName.size() <= 60 &&
+             (!('userBPhoto' in data) || (data.userBPhoto is string && data.userBPhoto.size() <= 500)) &&
+             (!('icebreakerPrompt' in data) || (data.icebreakerPrompt is string && data.icebreakerPrompt.size() <= 120)) &&
+             (!('icebreakerNote' in data) || (data.icebreakerNote is string && data.icebreakerNote.size() <= 300)) &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             (!('lastSenderUid' in data) || (data.lastSenderUid is string && data.lastSenderUid.size() <= 128)) &&
+             (!('lastMessageAt' in data) || isValidTimestamp(data.lastMessageAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.senderUid in data.participantUids &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             data.messageType in ['text', 'prompt_reply'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // 1. Private User Account & Preferences (strict owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'phoneVerified', 'minAge', 'maxAge', 'maxDistanceKm',
+                         'locationPrecision', 'reachMode', 'discreetMode', 'latitude', 'longitude',
+                         'cityName', 'onboardingComplete', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'phoneNumber', 'phoneVerified', 'phoneChannel',
+                         'minAge', 'maxAge', 'maxDistanceKm', 'locationPrecision', 'reachMode',
+                         'discreetMode', 'latitude', 'longitude', 'cityName', 'neighborhoodName',
+                         'onboardingComplete', 'passedUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'phoneNumber', 'phoneVerified', 'phoneChannel',
+                         'minAge', 'maxAge', 'maxDistanceKm', 'locationPrecision', 'reachMode',
+                         'discreetMode', 'latitude', 'longitude', 'cityName', 'neighborhoodName',
+                         'onboardingComplete', 'passedUids', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Public Discovery Profiles (no PII; list requires discoverable == true or own uid)
+    match /profiles/{profileId} {
+      allow get: if isSignedIn() &&
+                    isValidId(profileId) &&
+                    (profileId == request.auth.uid || existing().discoverable == true);
+
+      allow list: if isSignedIn() &&
+                     (existing().discoverable == true || existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(profileId) &&
+                       request.auth.uid == profileId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'age', 'gender', 'faith', 'cityName',
+                         'latitude', 'longitude', 'phoneVerified', 'photoVerified',
+                         'discoverable', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'age', 'gender', 'maritalStatus', 'bio',
+                         'faith', 'practiceLevel', 'heritage', 'occupation', 'education',
+                         'cityName', 'neighborhoodName', 'latitude', 'longitude',
+                         'lifestyleTags', 'promptQuestion', 'promptAnswer', 'photoUrl',
+                         'phoneVerified', 'photoVerified', 'discoverable', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDiscoveryProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(profileId) &&
+                       request.auth.uid == profileId &&
+                       isValidDiscoveryProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'age', 'gender', 'maritalStatus', 'bio',
+                         'faith', 'practiceLevel', 'heritage', 'occupation', 'education',
+                         'cityName', 'neighborhoodName', 'latitude', 'longitude',
+                         'lifestyleTags', 'promptQuestion', 'promptAnswer', 'photoUrl',
+                         'phoneVerified', 'photoVerified', 'discoverable', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(profileId) && request.auth.uid == profileId;
+    }
+
+    // 3. Intentional Likes / Connection Requests
+    match /likes/{likeId} {
+      allow get: if isSignedIn() && isValidId(likeId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(likeId) &&
+                       incoming().keys().hasAll([
+                         'fromUid', 'toUid', 'participantUids', 'fromDisplayName',
+                         'fromAge', 'fromCity', 'toDisplayName', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'fromUid', 'toUid', 'participantUids', 'fromDisplayName',
+                         'fromAge', 'fromCity', 'fromPhotoUrl', 'toDisplayName', 'toPhotoUrl',
+                         'note', 'promptQuestion', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLike(incoming()) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       exists(/databases/$(database)/documents/profiles/$(incoming().toUid));
+
+      allow update: if isSignedIn() &&
+                       isValidId(likeId) &&
+                       isValidLike(incoming()) &&
+                       request.auth.uid == existing().toUid &&
+                       existing().status == 'pending' &&
+                       incoming().status in ['accepted', 'passed'] &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(likeId) && existing().fromUid == request.auth.uid;
+    }
+
+    // 4. Match Threads & Real-Time Messages
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       incoming().keys().hasAll([
+                         'participantUids', 'createdByUid', 'userAId', 'userAName',
+                         'userBId', 'userBName', 'lastMessage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'participantUids', 'createdByUid', 'userAId', 'userAName', 'userAPhoto',
+                         'userBId', 'userBName', 'userBPhoto', 'icebreakerPrompt', 'icebreakerNote',
+                         'lastMessage', 'lastSenderUid', 'lastMessageAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMatch(incoming()) &&
+                       request.auth.uid in incoming().participantUids &&
+                       incoming().createdByUid == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       isValidMatch(incoming()) &&
+                       request.auth.uid in existing().participantUids &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().userAId == existing().userAId &&
+                       incoming().userBId == existing().userBId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'lastMessage', 'lastSenderUid', 'lastMessageAt', 'updatedAt'
+                       ]);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(matchId) && isValidId(messageId) &&
+                      request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() && isValidId(matchId) &&
+                       request.auth.uid in existing().participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'senderUid', 'participantUids', 'text', 'messageType', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'senderUid', 'participantUids', 'text', 'messageType', 'createdAt'
+                         ]) &&
+                         isValidMessage(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         exists(/databases/$(database)/documents/matches/$(matchId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.participantUids &&
+                         incoming().participantUids == get(/databases/$(database)/documents/matches/$(matchId)).data.participantUids;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
