@@ -2,7 +2,21 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.OrynDemoSeedData
+import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.catalog.FaithTierSelection
+import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.game.BoardSquare
+import com.example.domain.game.ChessColor
+import com.example.domain.game.ChessGameState
+import com.example.domain.game.OrynChessEngine
+import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.UserAccount
+import com.example.domain.model.defaultInterestedInForGender
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,7 +43,7 @@ class ExampleRobolectricTest {
     )
     // Oxford ~83 km from London
     val distanceKm = london.distanceKmFrom(51.7520, -1.2577)
-    org.junit.Assert.assertTrue("Expected 75..95 km, got $distanceKm", distanceKm in 75..95)
+    assertTrue("Expected 75..95 km, got $distanceKm", distanceKm in 75..95)
   }
 
   @Test
@@ -58,15 +72,134 @@ class ExampleRobolectricTest {
       }
     )
 
-    org.junit.Assert.assertNull(failedMsg)
-    org.junit.Assert.assertTrue(helper.isSandboxVerification(issuedId))
-    org.junit.Assert.assertEquals(6, issuedCode?.length)
+    assertNull(failedMsg)
+    assertTrue(helper.isSandboxVerification(issuedId))
+    assertEquals(6, issuedCode?.length)
 
     val wrongAttempt = helper.verifySandboxOtp(issuedId!!, "000000")
-    org.junit.Assert.assertTrue(wrongAttempt.isFailure)
+    assertTrue(wrongAttempt.isFailure)
 
-    val validAttempt = helper.verifySandboxOtp(issuedId!!, issuedCode!!)
-    org.junit.Assert.assertTrue(validAttempt.isSuccess)
+    val validAttempt = helper.verifySandboxOtp(issuedId.orEmpty(), issuedCode.orEmpty())
+    assertTrue(validAttempt.isSuccess)
     assertEquals("+16505550199", validAttempt.getOrNull())
+  }
+
+  @Test
+  fun `countries catalog includes at least 196 sovereign countries and dial search`() {
+    assertTrue(OrynCountriesCatalog.allCountries.size >= 196)
+    val uk = OrynCountriesCatalog.findByIsoOrName("GBR")
+    assertNotNull(uk)
+    assertEquals("+44", uk?.dialCode)
+    assertTrue(OrynCountriesCatalog.search("+971").any { it.iso3 == "ARE" })
+  }
+
+  @Test
+  fun `three tier faith selection enforces mandatory write in when Other chosen`() {
+    val invalid = FaithTierSelection(
+      tradition = "Muslim",
+      branch = "Sunni",
+      schoolOfThought = "Other",
+      customSchoolWriteIn = "   "
+    )
+    assertNotNull(invalid.validate())
+
+    val valid = invalid.copy(customSchoolWriteIn = "Contemplative Ethics")
+    assertNull(valid.validate())
+    assertEquals("Muslim • Sunni • Contemplative Ethics", valid.summaryBadge())
+  }
+
+  @Test
+  fun `chess engine parses initial FEN and executes legal opening move`() {
+    val state = ChessGameState(fen = ChessGameState.INITIAL_FEN, turn = ChessColor.WHITE)
+    val board = OrynChessEngine.parseFenBoard(state.fen)
+    val e2 = BoardSquare(6, 4)
+    val e4 = BoardSquare(4, 4)
+    val legal = OrynChessEngine.legalMovesFor(board, e2)
+    assertTrue(e4 in legal)
+
+    val next = OrynChessEngine.applyMove(state, e2, e4, "Maya")
+    assertNotNull(next)
+    assertEquals(ChessColor.BLACK, next?.turn)
+    assertTrue(next!!.moveHistory.contains("e2→e4"))
+  }
+
+  @Test
+  fun `compatibility engine filters and scores candidates accurately`() {
+    val maya = OrynDemoSeedData.mayaProfile()
+    val acc = UserAccount(userId = maya.userId, minAge = 24, maxAge = 40, maxDistanceKm = 80, openToAllTraditions = true)
+    val ranked = OrynCompatibilityEngine.filterAndRank(
+      account = acc,
+      myProfile = maya,
+      candidates = OrynDemoSeedData.allDemoCandidates(),
+      excludedUids = emptySet()
+    )
+    assertTrue(ranked.isNotEmpty())
+    assertTrue(ranked.none { it.userId == maya.userId })
+  }
+
+  @Test
+  fun `man signed in sees only profiles of women`() {
+    val manProfile = DiscoveryProfile(
+      userId = "custom_man_1",
+      displayName = "Omar",
+      age = 30L,
+      gender = "Man",
+      interestedIn = defaultInterestedInForGender("Man"),
+      latitude = 51.5203,
+      longitude = -0.1554
+    )
+    val acc = UserAccount(userId = manProfile.userId, minAge = 20, maxAge = 45, maxDistanceKm = 100, openToAllTraditions = true)
+    val ranked = OrynCompatibilityEngine.filterAndRank(
+      account = acc,
+      myProfile = manProfile,
+      candidates = OrynDemoSeedData.allDemoCandidates(),
+      excludedUids = emptySet()
+    )
+    assertTrue(ranked.isNotEmpty())
+    assertTrue(ranked.all { it.gender == "Woman" })
+  }
+
+  @Test
+  fun `woman signed in sees only profiles of men even when interestedIn empty`() {
+    val womanProfile = DiscoveryProfile(
+      userId = "custom_woman_1",
+      displayName = "Maya",
+      age = 28L,
+      gender = "Woman",
+      interestedIn = emptyList(),
+      latitude = 51.5203,
+      longitude = -0.1554
+    )
+    val acc = UserAccount(userId = womanProfile.userId, minAge = 20, maxAge = 45, maxDistanceKm = 100, openToAllTraditions = true)
+    val ranked = OrynCompatibilityEngine.filterAndRank(
+      account = acc,
+      myProfile = womanProfile,
+      candidates = OrynDemoSeedData.allDemoCandidates(),
+      excludedUids = emptySet()
+    )
+    assertTrue(ranked.isNotEmpty())
+    assertTrue(ranked.all { it.gender == "Man" })
+  }
+
+  @Test
+  fun `everyone preference includes both women and men`() {
+    val openProfile = DiscoveryProfile(
+      userId = "custom_open_1",
+      displayName = "Alex",
+      age = 29L,
+      gender = "Non-binary",
+      interestedIn = defaultInterestedInForGender("Non-binary"),
+      latitude = 51.5203,
+      longitude = -0.1554
+    )
+    val acc = UserAccount(userId = openProfile.userId, minAge = 20, maxAge = 45, maxDistanceKm = 100, openToAllTraditions = true)
+    val ranked = OrynCompatibilityEngine.filterAndRank(
+      account = acc,
+      myProfile = openProfile,
+      candidates = OrynDemoSeedData.allDemoCandidates(),
+      excludedUids = emptySet()
+    )
+    assertTrue(ranked.any { it.gender == "Woman" })
+    assertTrue(ranked.any { it.gender == "Man" })
   }
 }

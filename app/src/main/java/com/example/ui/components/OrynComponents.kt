@@ -1,83 +1,126 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.domain.model.MapboxPlace
+import com.example.R
+import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.catalog.OrynCountry
 import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynEspresso
+import com.example.ui.theme.OrynInk
 import com.example.ui.theme.OrynLinen
 import com.example.ui.theme.OrynMutedTaupe
 import com.example.ui.theme.OrynOutline
+import com.example.ui.theme.OrynOutlineStrong
 import com.example.ui.theme.OrynSage
 import com.example.ui.theme.OrynSageSoft
 import com.example.ui.theme.OrynSand
 import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
-import kotlin.math.roundToLong
+import kotlin.math.roundToInt
+
+fun resolveOrynImageModel(photoRef: String): Any? {
+    val clean = photoRef.trim()
+    if (clean.isEmpty()) return null
+    return when (clean) {
+        "drawable://img_maya_portrait" -> R.drawable.img_maya_portrait
+        "drawable://img_omar_portrait" -> R.drawable.img_omar_portrait
+        "drawable://img_soraya_portrait" -> R.drawable.img_soraya_portrait
+        "drawable://img_daniel_portrait" -> R.drawable.img_daniel_portrait
+        "drawable://img_oryn_welcome_emblem" -> R.drawable.img_oryn_welcome_emblem
+        "drawable://img_oryn_ribbon_emblem" -> R.drawable.img_oryn_ribbon_emblem
+        else -> clean
+    }
+}
+
+@Composable
+fun OrynRibbonEmblem(
+    sizeDp: Int = 88,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = OrynCream,
+        border = BorderStroke(1.5.dp, OrynEspresso.copy(alpha = 0.22f)),
+        modifier = modifier.size(sizeDp.dp)
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_oryn_ribbon_emblem),
+            contentDescription = "Oryn official burgundy and burnt-orange ribbon emblem",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+        )
+    }
+}
 
 @Composable
 fun OrynPrimaryButton(
@@ -93,17 +136,17 @@ fun OrynPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
             disabledContainerColor = containerColor.copy(alpha = 0.45f),
-            disabledContentColor = contentColor.copy(alpha = 0.8f)
+            disabledContentColor = contentColor.copy(alpha = 0.85f)
         ),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
     ) {
         if (isLoading) {
             CircularProgressIndicator(
@@ -122,7 +165,9 @@ fun OrynPrimaryButton(
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -139,16 +184,16 @@ fun OrynOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, OrynOutline),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, OrynOutlineStrong),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = OrynAlabaster,
             contentColor = OrynEspresso
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
     ) {
         if (leadingIcon != null) {
             Icon(
@@ -177,7 +222,7 @@ fun OrynEditorialCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         tonalElevation = 0.dp
@@ -196,20 +241,22 @@ fun OrynSelectableChip(
     Surface(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(16.dp),
         color = if (selected) OrynEspresso else OrynAlabaster,
         border = BorderStroke(1.dp, if (selected) OrynEspresso else OrynOutline)
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) OrynCream else OrynEspresso
+                color = if (selected) OrynCream else OrynInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -219,11 +266,11 @@ fun OrynSelectableChip(
 fun OrynTagPill(
     text: String,
     containerColor: Color = OrynLinen,
-    contentColor: Color = OrynEspresso,
+    contentColor: Color = OrynInk,
     icon: ImageVector? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor,
         border = BorderStroke(1.dp, OrynOutline)
     ) {
@@ -256,10 +303,10 @@ fun OrynVerifiedBadge(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = OrynSageSoft,
-        border = BorderStroke(1.dp, OrynSage.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, OrynSage.copy(alpha = 0.3f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -284,6 +331,7 @@ fun OrynAvatarCircle(
     photoUrl: String,
     sizeDp: Int = 56
 ) {
+    val model = remember(photoUrl) { resolveOrynImageModel(photoUrl) }
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
@@ -292,9 +340,9 @@ fun OrynAvatarCircle(
             .border(1.dp, OrynOutline, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        if (photoUrl.isNotBlank()) {
+        if (model != null) {
             AsyncImage(
-                model = photoUrl,
+                model = model,
                 contentDescription = "$name photo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -311,437 +359,312 @@ fun OrynAvatarCircle(
 }
 
 @Composable
-fun MapboxRadiusPickerCard(
-    latitude: Double,
-    longitude: Double,
-    cityName: String,
-    neighborhoodName: String,
-    radiusKm: Long,
-    locationPrecision: String,
-    reachMode: String,
-    hasLiveMapboxToken: Boolean,
-    staticMapUrl: String?,
-    searchResults: List<MapboxPlace>,
-    isSearching: Boolean,
-    onSearchQuery: (String) -> Unit,
-    onSelectPlace: (MapboxPlace) -> Unit,
-    onRequestGps: () -> Unit,
-    onRadiusChanged: (Long) -> Unit,
-    onCoordinatesPan: (Double, Double) -> Unit,
-    onPrecisionChanged: (String) -> Unit,
-    onReachModeChanged: (String) -> Unit,
-    modifier: Modifier = Modifier
+fun OrynInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    isPassword: Boolean = false,
+    testTag: String = ""
 ) {
-    var searchText by remember { mutableStateOf("") }
-    var panOffsetX by remember { mutableFloatStateOf(0f) }
-    var panOffsetY by remember { mutableFloatStateOf(0f) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = OrynInk
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OrynMutedTaupe
+                )
+            },
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 3,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = OrynEspresso,
+                unfocusedBorderColor = OrynOutline,
+                focusedContainerColor = OrynAlabaster,
+                unfocusedContainerColor = OrynAlabaster,
+                focusedTextColor = OrynInk,
+                unfocusedTextColor = OrynInk
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (testTag.isNotBlank()) Modifier.testTag(testTag) else Modifier)
+        )
+    }
+}
 
-    OrynEditorialCard(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "MAPBOX DISCOVERY ZONE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OrynTerracotta
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (neighborhoodName.isNotBlank() && locationPrecision == "neighborhood") {
-                            "$neighborhoodName, $cityName"
-                        } else {
-                            cityName.ifBlank { "Select Location" }
-                        },
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = OrynEspresso
-                    )
-                }
-                IconButton(
-                    onClick = onRequestGps,
-                    modifier = Modifier
-                        .testTag("gps_locate_button")
-                        .minimumInteractiveComponentSize()
-                        .background(OrynLinen, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MyLocation,
-                        contentDescription = "Use current GPS location",
-                        tint = OrynEspresso
-                    )
-                }
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun OrynCountryPickerSheet(
+    title: String = "Select Country (196+)",
+    selectedIsoCodes: Set<String> = emptySet(),
+    multiSelect: Boolean = false,
+    onDismiss: () -> Unit,
+    onSelectCountry: (OrynCountry) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredCountries = remember(searchQuery) { OrynCountriesCatalog.search(searchQuery) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OrynCream
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 420.dp, max = 640.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Public,
+                    contentDescription = null,
+                    tint = OrynTerracotta,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = OrynInk
+                )
             }
-
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Search across ${OrynCountriesCatalog.allCountries.size} sovereign countries & dial codes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Search Bar
             OutlinedTextField(
-                value = searchText,
-                onValueChange = {
-                    searchText = it
-                    onSearchQuery(it)
-                },
-                placeholder = { Text("Search city or neighborhood...", style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = "Search locations",
-                        tint = OrynUmber
-                    )
-                },
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search country, ISO code, or +dial code...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search country") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = OrynEspresso,
                     unfocusedBorderColor = OrynOutline,
-                    focusedContainerColor = OrynCream,
-                    unfocusedContainerColor = OrynCream
+                    focusedContainerColor = OrynAlabaster,
+                    unfocusedContainerColor = OrynAlabaster
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("mapbox_search_input")
+                    .testTag("country_picker_search")
             )
 
-            if (isSearching) {
-                Spacer(modifier = Modifier.height(6.dp))
+            if (searchQuery.isBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Resolving Mapbox coordinates...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OrynMutedTaupe
+                    text = "POPULAR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OrynTerracotta
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OrynCountriesCatalog.popularCountries.forEach { country ->
+                        OrynSelectableChip(
+                            label = "${country.flag} ${country.name} (${country.dialCode})",
+                            selected = country.iso3 in selectedIsoCodes,
+                            onClick = {
+                                onSelectCountry(country)
+                                if (!multiSelect) onDismiss()
+                            }
+                        )
+                    }
+                }
             }
 
-            if (searchText.isNotBlank() && searchResults.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    searchResults.take(3).forEach { place ->
-                        Surface(
+            Spacer(modifier = Modifier.height(10.dp))
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                items(filteredCountries, key = { it.iso3 }) { country ->
+                    val isSelected = country.iso3 in selectedIsoCodes
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) OrynTerracottaSoft else OrynAlabaster,
+                        border = BorderStroke(1.dp, if (isSelected) OrynTerracotta else OrynOutline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                onSelectCountry(country)
+                                if (!multiSelect) onDismiss()
+                            }
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    searchText = ""
-                                    panOffsetX = 0f
-                                    panOffsetY = 0f
-                                    onSelectPlace(place)
-                                },
-                            color = OrynLinen,
-                            border = BorderStroke(1.dp, OrynOutline)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.LocationOn,
-                                    contentDescription = null,
-                                    tint = OrynTerracotta,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = place.placeName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OrynEspresso,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Interactive Mapbox Viewport + Discovery Radius Ring
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(210.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(OrynLinen)
-                    .border(1.dp, OrynOutline, RoundedCornerShape(18.dp))
-                    .pointerInput(latitude, longitude) {
-                        detectDragGestures(
-                            onDragEnd = {
-                                val deltaLat = (panOffsetY / 900f).toDouble()
-                                val deltaLon = (-panOffsetX / 900f).toDouble()
-                                if (deltaLat != 0.0 || deltaLon != 0.0) {
-                                    onCoordinatesPan(
-                                        (latitude + deltaLat).coerceIn(-85.0, 85.0),
-                                        (longitude + deltaLon).coerceIn(-180.0, 180.0)
+                                Text(text = country.flag, style = MaterialTheme.typography.titleLarge)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = country.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = OrynInk
+                                    )
+                                    Text(
+                                        text = "${country.region} • ${country.iso3}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OrynUmber
                                     )
                                 }
-                                panOffsetX = 0f
-                                panOffsetY = 0f
                             }
-                        ) { change, dragAmount ->
-                            change.consume()
-                            panOffsetX = (panOffsetX + dragAmount.x).coerceIn(-60f, 60f)
-                            panOffsetY = (panOffsetY + dragAmount.y).coerceIn(-60f, 60f)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = country.dialCode,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OrynTerracotta,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (isSelected) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "Selected",
+                                        tint = OrynEspresso,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
-            ) {
-                // Editorial Cartographic Grid + Static Tile Layer + Discovery Radius Ring
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val step = 36.dp.toPx()
-                    var x = (panOffsetX % step)
-                    while (x < w) {
-                        drawLine(
-                            color = OrynSand,
-                            start = Offset(x, 0f),
-                            end = Offset(x, h),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                        x += step
-                    }
-                    var y = (panOffsetY % step)
-                    while (y < h) {
-                        drawLine(
-                            color = OrynSand,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                        y += step
-                    }
-                }
-
-                if (staticMapUrl != null) {
-                    AsyncImage(
-                        model = staticMapUrl,
-                        contentDescription = "Mapbox map centered on $cityName",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val center = Offset(w / 2f + panOffsetX * 0.4f, h / 2f + panOffsetY * 0.4f)
-
-                    val normalizedRadius = ((radiusKm.coerceIn(5L, 250L) - 5f) / 245f)
-                    val ringRadiusPx = (minOf(w, h) * (0.20f + normalizedRadius * 0.24f))
-
-                    drawCircle(
-                        color = OrynTerracotta.copy(alpha = 0.14f),
-                        radius = ringRadiusPx,
-                        center = center
-                    )
-                    drawCircle(
-                        color = OrynTerracotta,
-                        radius = ringRadiusPx,
-                        center = center,
-                        style = Stroke(
-                            width = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-                        )
-                    )
-                    // Center pin halo & core
-                    drawCircle(
-                        color = OrynAlabaster,
-                        radius = 9.dp.toPx(),
-                        center = center
-                    )
-                    drawCircle(
-                        color = OrynEspresso,
-                        radius = 5.5.dp.toPx(),
-                        center = center
-                    )
-                }
-
-                // Coordinate + Radius Pill Overlay
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = OrynAlabaster.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, OrynOutline)
-                ) {
-                    Text(
-                        text = String.format(
-                            java.util.Locale.US,
-                            "%.3f, %.3f • %d km radius",
-                            latitude,
-                            longitude,
-                            radiusKm
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OrynEspresso,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-
-                if (!hasLiveMapboxToken) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(8.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = OrynEspresso.copy(alpha = 0.86f)
-                    ) {
-                        Text(
-                            text = "Add MAPBOX_ACCESS_TOKEN in Secrets for live Mapbox tiles",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OrynCream,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Quick Zone Presets
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                mapboxPresetCities().forEach { place ->
-                    val isCurrent = place.cityName.equals(cityName, ignoreCase = true)
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelectPlace(place) },
-                        color = if (isCurrent) OrynTerracottaSoft else OrynCream,
-                        border = BorderStroke(1.dp, if (isCurrent) OrynTerracotta else OrynOutline)
-                    ) {
-                        Text(
-                            text = place.cityName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isCurrent) OrynTerracotta else OrynEspresso,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Radius Slider
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Discovery Distance",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = OrynEspresso
-                )
-                Text(
-                    text = "$radiusKm km",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = OrynTerracotta,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Slider(
-                value = radiusKm.toFloat().coerceIn(5f, 250f),
-                onValueChange = { onRadiusChanged(it.roundToLong()) },
-                valueRange = 5f..250f,
-                colors = SliderDefaults.colors(
-                    thumbColor = OrynEspresso,
-                    activeTrackColor = OrynTerracotta,
-                    inactiveTrackColor = OrynSand
-                ),
-                modifier = Modifier.testTag("mapbox_radius_slider")
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Reach Scope Pills
-            Text(
-                text = "Geographic Reach",
-                style = MaterialTheme.typography.titleSmall,
-                color = OrynEspresso
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("local" to "Local", "regional" to "Regional", "worldwide" to "Worldwide").forEach { (key, label) ->
-                    OrynSelectableChip(
-                        label = label,
-                        selected = reachMode == key,
-                        onClick = { onReachModeChanged(key) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Neighborhood Privacy Toggle
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = OrynCream,
-                border = BorderStroke(1.dp, OrynOutline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = OrynTerracotta,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Show neighborhood only",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = OrynEspresso
-                            )
-                            Text(
-                                text = "Exact street coordinates are never shared.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OrynUmber
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = locationPrecision == "neighborhood",
-                        onCheckedChange = { checked ->
-                            onPrecisionChanged(if (checked) "neighborhood" else "city")
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = OrynCream,
-                            checkedTrackColor = OrynEspresso,
-                            uncheckedThumbColor = OrynUmber,
-                            uncheckedTrackColor = OrynSand
-                        )
-                    )
                 }
             }
         }
     }
 }
 
-private fun mapboxPresetCities(): List<MapboxPlace> = listOf(
-    MapboxPlace("Marylebone, London, United Kingdom", "London", "Marylebone", 51.5225, -0.1546),
-    MapboxPlace("SoHo, New York, United States", "New York", "SoHo", 40.7233, -74.0030),
-    MapboxPlace("DIFC, Dubai, United Arab Emirates", "Dubai", "DIFC", 25.2116, 55.2816),
-    MapboxPlace("Yorkville, Toronto, Canada", "Toronto", "Yorkville", 43.6709, -79.3933)
-)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrynHeightSliderSheet(
+    initialHeightCm: Int,
+    onDismiss: () -> Unit,
+    onConfirmCm: (Int) -> Unit
+) {
+    var heightCm by remember(initialHeightCm) { mutableIntStateOf(initialHeightCm.coerceIn(140, 215)) }
+    var useImperial by remember { mutableStateOf(true) }
+
+    val totalInches = (heightCm / 2.54).roundToInt()
+    val feet = totalInches / 12
+    val inches = totalInches % 12
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OrynCream
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "Height & Stature",
+                style = MaterialTheme.typography.headlineMedium,
+                color = OrynInk
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Toggle freely between Imperial and Metric units.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrynSelectableChip(
+                    label = "Imperial (ft / in)",
+                    selected = useImperial,
+                    onClick = { useImperial = true },
+                    modifier = Modifier.weight(1f)
+                )
+                OrynSelectableChip(
+                    label = "Metric (cm)",
+                    selected = !useImperial,
+                    onClick = { useImperial = false },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            OrynEditorialCard(containerColor = OrynLinen, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (useImperial) "$feet' $inches\"" else "$heightCm cm",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = OrynEspresso
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (useImperial) "$heightCm cm metric equivalent" else "$feet' $inches\" imperial equivalent",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynUmber
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Slider(
+                value = heightCm.toFloat(),
+                onValueChange = { heightCm = it.roundToInt() },
+                valueRange = 140f..215f,
+                colors = SliderDefaults.colors(
+                    thumbColor = OrynEspresso,
+                    activeTrackColor = OrynTerracotta,
+                    inactiveTrackColor = OrynSand
+                ),
+                modifier = Modifier.testTag("height_modal_slider")
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+            OrynPrimaryButton(
+                text = "Apply Height ($feet'$inches\" / $heightCm cm)",
+                onClick = {
+                    onConfirmCm(heightCm)
+                    onDismiss()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("confirm_height_button")
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}

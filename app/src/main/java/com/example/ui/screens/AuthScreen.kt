@@ -1,17 +1,18 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -21,121 +22,104 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AlternateEmail
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import com.example.R
 import com.example.data.PhoneNumberFormatter
-import com.example.data.PhoneVerificationHelper
-import com.example.data.attemptAutoSignIn
-import com.example.data.findActivity
 import com.example.data.onGoogleSignInClicked
-import com.example.ui.components.OrynEditorialCard
-import com.example.ui.components.OrynOutlinedButton
-import com.example.ui.components.OrynPrimaryButton
+import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.model.DemoPersona
+import com.example.ui.components.OrynCountryPickerSheet
+import com.example.ui.components.OrynRibbonEmblem
 import com.example.ui.components.OrynSelectableChip
+import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynCrimson
 import com.example.ui.theme.OrynCrimsonSoft
 import com.example.ui.theme.OrynEspresso
+import com.example.ui.theme.OrynInk
 import com.example.ui.theme.OrynLinen
 import com.example.ui.theme.OrynMutedTaupe
 import com.example.ui.theme.OrynOutline
+import com.example.ui.theme.OrynSurfacePure
 import com.example.ui.theme.OrynTerracotta
+import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
-import com.google.firebase.auth.PhoneAuthProvider
 import com.oryn.app.core.util.OrynValidators
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
+    onBackToWelcome: () -> Unit,
     onAuthSuccess: () -> Unit,
-    onNavigateToSignUp: () -> Unit = {},
-    onEmailContinue: (String) -> Unit = {},
-    onPhoneContinue: (String) -> Unit = {}
+    onEnterInteractiveDemo: (DemoPersona) -> Unit,
+    onNavigateToSignUp: () -> Unit,
+    onNavigateToRecovery: () -> Unit,
+    onEmailContinue: (String) -> Unit,
+    onPhoneContinue: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    val phoneHelper = remember { PhoneVerificationHelper() }
 
-    var authTab by remember { mutableIntStateOf(0) } // 0 = Google, 1 = Phone OTP, 2 = Email
+    var authTab by remember { mutableIntStateOf(0) } // 0 = Phone, 1 = Email
+    var selectedCountry by remember {
+        mutableStateOf(OrynCountriesCatalog.findByIsoOrName("USA") ?: OrynCountriesCatalog.allCountries.first())
+    }
+    var localPhoneInput by remember { mutableStateOf("") }
     var emailAddress by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
-    var userInitiatedSignIn by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    var showCountryPicker by remember { mutableStateOf(false) }
+    var isLoadingGoogle by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // Phone OTP Sign-In State
-    var phoneNumber by remember { mutableStateOf("") }
-    var deliveryChannel by remember { mutableStateOf("sms") }
-    var allowFakeNumberMode by remember { mutableStateOf(true) }
-    var otpCode by remember { mutableStateOf("") }
-    var verificationId by remember { mutableStateOf<String?>(null) }
-    var sandboxOtpHint by remember { mutableStateOf<String?>(null) }
-    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
-    var codeSent by remember { mutableStateOf(false) }
-    var isSendingCode by remember { mutableStateOf(false) }
-    var isVerifyingCode by remember { mutableStateOf(false) }
-    var countdownSeconds by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(codeSent, countdownSeconds) {
-        if (codeSent && countdownSeconds > 0) {
-            delay(1000L)
-            countdownSeconds -= 1
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        // Let MainActivity complete its initial SurfaceSyncGroup frame transaction before probing Credential Manager IPC
-        withFrameNanos { }
-        delay(180L)
-        if (!userInitiatedSignIn) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {
-                    if (!userInitiatedSignIn) {
-                        onAuthSuccess()
-                    }
-                },
-                onUnauthenticated = {},
-                scope = scope
-            )
-        }
-    }
+    BackHandler(onBack = onBackToWelcome)
 
     Box(
         modifier = Modifier
@@ -143,545 +127,653 @@ fun AuthScreen(
             .background(OrynCream)
             .safeDrawingPadding()
             .imePadding(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            // Top App Bar: Back + Emblem + "Welcome Back" on left, Espresso profile badge on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onBackToWelcome,
+                        modifier = Modifier.testTag("auth_back_to_welcome_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to welcome",
+                            tint = OrynInk
+                        )
+                    }
+                    OrynRibbonEmblem(sizeDp = 28)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Welcome Back",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = OrynInk
+                    )
+                }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(
                     shape = CircleShape,
-                    color = OrynLinen,
-                    border = BorderStroke(1.5.dp, OrynEspresso.copy(alpha = 0.25f)),
-                    modifier = Modifier.size(144.dp)
-                ) {
-                    AsyncImage(
-                        model = remember(context) {
-                            ImageRequest.Builder(context)
-                                .data(R.drawable.img_oryn_welcome_emblem)
-                                .crossfade(true)
-                                .build()
-                        },
-                        contentDescription = "Oryn botanical concentric roots emblem",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Text(
-                    text = stringResource(id = R.string.app_name),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = OrynEspresso
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.tagline),
-                    style = MaterialTheme.typography.headlineMedium,
                     color = OrynEspresso,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.welcome_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = OrynUmber,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable { onEnterInteractiveDemo(DemoPersona.MAYA) }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = "Quick Maya Demo",
+                            tint = OrynCream,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Centered Emblem Badge + Oryn + Welcome back.
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = OrynAlabaster,
+                border = BorderStroke(1.dp, OrynOutline),
+                shadowElevation = 2.dp,
+                modifier = Modifier.size(72.dp)
             ) {
-                // Auth Method Switcher (Google, Phone OTP, Email)
+                Box(contentAlignment = Alignment.Center) {
+                    OrynRibbonEmblem(sizeDp = 64)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Oryn",
+                style = MaterialTheme.typography.headlineMedium,
+                color = OrynTerracotta,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Welcome back.",
+                style = MaterialTheme.typography.displayMedium.copy(fontSize = 32.sp),
+                color = OrynInk,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Sign in with the email or phone number\nlinked to your account.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = OrynUmber,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Phone / Email Pill Segmented Switcher
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = OrynLinen,
+                border = BorderStroke(1.dp, OrynOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OrynSelectableChip(
-                        label = "Google",
-                        selected = authTab == 0,
-                        onClick = {
-                            authTab = 0
-                            errorMessage = null
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auth_tab_google")
-                    )
-                    OrynSelectableChip(
-                        label = "Phone",
-                        selected = authTab == 1,
-                        onClick = {
-                            authTab = 1
-                            errorMessage = null
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auth_tab_phone")
-                    )
-                    OrynSelectableChip(
-                        label = "Email",
-                        selected = authTab == 2,
-                        onClick = {
-                            authTab = 2
-                            errorMessage = null
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auth_tab_email")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (authTab == 0) {
-                    OrynEditorialCard(
-                        containerColor = OrynLinen,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VerifiedUser,
-                                contentDescription = null,
-                                tint = OrynEspresso,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(id = R.string.privacy_assurance_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OrynEspresso
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(id = R.string.privacy_assurance_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OrynUmber
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OrynPrimaryButton(
-                        text = stringResource(id = R.string.sign_in_google),
-                        isLoading = isLoading,
-                        containerColor = OrynEspresso,
-                        onClick = {
-                            userInitiatedSignIn = true
-                            errorMessage = null
-                            isLoading = true
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {
-                                    isLoading = false
-                                    onAuthSuccess()
-                                },
-                                onAuthError = { msg ->
-                                    isLoading = false
-                                    errorMessage = msg
-                                },
-                                scope = scope,
-                                onAuthCancelled = {
-                                    isLoading = false
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("google_sign_in_button")
-                    )
-                } else if (authTab == 1) {
-                    OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "SIGN IN WITH PHONE OTP",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OrynTerracotta
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("sms" to "SMS", "whatsapp" to "WhatsApp", "voice" to "Voice").forEach { (key, label) ->
-                                    OrynSelectableChip(
-                                        label = label,
-                                        selected = deliveryChannel == key,
-                                        onClick = { deliveryChannel = key },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            OrynInputField(
-                                label = "Phone Number (Real or Test)",
-                                value = phoneNumber,
-                                onValueChange = {
-                                    phoneNumber = it
-                                    errorMessage = null
-                                },
-                                placeholder = "+1 650-555-3434 or 555-0199",
-                                keyboardType = KeyboardType.Phone,
-                                testTag = "welcome_phone_input"
-                            )
-
-                            val normalizedPreview = remember(phoneNumber) {
-                                PhoneNumberFormatter.normalizeToE164(phoneNumber)
-                            }
-                            if (normalizedPreview != null && normalizedPreview != phoneNumber.trim()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "E.164 format: $normalizedPreview",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OrynTerracotta
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "Quick fake / test numbers",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OrynUmber
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf("+1 650-555-3434", "+44 7700 900123", "555-0199").forEach { sample ->
-                                    OrynSelectableChip(
-                                        label = sample,
-                                        selected = phoneNumber == sample,
-                                        onClick = {
-                                            phoneNumber = sample
-                                            errorMessage = null
-                                        }
-                                    )
-                                }
-                                OrynSelectableChip(
-                                    label = if (allowFakeNumberMode) "Fake/Test Mode: ON" else "Fake/Test Mode: OFF",
-                                    selected = allowFakeNumberMode,
-                                    onClick = { allowFakeNumberMode = !allowFakeNumberMode },
-                                    modifier = Modifier.testTag("welcome_fake_mode_chip")
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            OrynOutlinedButton(
-                                text = when {
-                                    isSendingCode -> "Sending Code..."
-                                    countdownSeconds > 0 -> "Resend in ${countdownSeconds}s"
-                                    codeSent -> "Resend Verification Code"
-                                    else -> "Send Verification Code"
-                                },
-                                enabled = !isSendingCode && countdownSeconds == 0 && activity != null,
-                                leadingIcon = if (deliveryChannel == "voice") Icons.Filled.Phone else Icons.Filled.Sms,
-                                onClick = {
-                                    userInitiatedSignIn = true
-                                    val normalized = PhoneNumberFormatter.normalizeToE164(phoneNumber)
-                                    if (normalized == null) {
-                                        errorMessage = "Enter a valid phone or fake number (e.g. +1 650-555-3434, 555-0199, or 07700 900123)."
-                                        return@OrynOutlinedButton
-                                    }
-                                    if (activity == null) return@OrynOutlinedButton
-                                    errorMessage = null
-                                    sandboxOtpHint = null
-                                    isSendingCode = true
-                                    phoneHelper.sendOtpCode(
-                                        activity = activity,
-                                        phoneNumber = normalized,
-                                        resendToken = resendToken,
-                                        bypassAppVerificationForTesting = allowFakeNumberMode,
-                                        onCodeSent = { vId, token ->
-                                            isSendingCode = false
-                                            verificationId = vId
-                                            resendToken = token
-                                            sandboxOtpHint = null
-                                            codeSent = true
-                                            countdownSeconds = 45
-                                        },
-                                        onSandboxCodeSent = { vId, demoCode ->
-                                            isSendingCode = false
-                                            verificationId = vId
-                                            sandboxOtpHint = demoCode
-                                            otpCode = ""
-                                            codeSent = true
-                                            countdownSeconds = 15
-                                        },
-                                        onAutoVerified = { credential ->
-                                            scope.launch {
-                                                val res = phoneHelper.signInWithPhoneCredential(credential)
-                                                isSendingCode = false
-                                                res.onSuccess {
-                                                    onAuthSuccess()
-                                                }.onFailure { err ->
-                                                    errorMessage = err.localizedMessage ?: "Phone sign-in failed."
-                                                }
-                                            }
-                                        },
-                                        onVerificationFailed = { err ->
-                                            isSendingCode = false
-                                            errorMessage = err
-                                        }
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("welcome_send_otp_button")
-                            )
-
-                            if (codeSent) {
-                                Spacer(modifier = Modifier.height(14.dp))
-                                val activeHint = sandboxOtpHint
-                                if (!activeHint.isNullOrBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = OrynLinen,
-                                        border = BorderStroke(1.dp, OrynOutline),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "Test OTP (Sandbox): $activeHint",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = OrynEspresso,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            OrynSelectableChip(
-                                                label = "Fill $activeHint",
-                                                selected = otpCode == activeHint,
-                                                onClick = {
-                                                    otpCode = activeHint
-                                                    errorMessage = null
-                                                },
-                                                modifier = Modifier.testTag("welcome_fill_sandbox_otp_chip")
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                }
-                                OrynInputField(
-                                    label = "6-Digit OTP Code",
-                                    value = otpCode,
-                                    onValueChange = {
-                                        otpCode = it.filter(Char::isDigit).take(6)
-                                        errorMessage = null
-                                    },
-                                    placeholder = activeHint ?: "123456",
-                                    keyboardType = KeyboardType.Number,
-                                    testTag = "welcome_otp_input"
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                OrynPrimaryButton(
-                                    text = "Verify & Sign In",
-                                    isLoading = isVerifyingCode,
-                                    containerColor = OrynEspresso,
-                                    onClick = {
-                                        val vId = verificationId
-                                        if (vId.isNullOrBlank()) {
-                                            errorMessage = "Request a verification code first."
-                                            return@OrynPrimaryButton
-                                        }
-                                        if (otpCode.length != 6) {
-                                            errorMessage = "Enter all 6 digits of your verification code."
-                                            return@OrynPrimaryButton
-                                        }
-                                        if (phoneHelper.isSandboxVerification(vId)) {
-                                            phoneHelper.verifySandboxOtp(vId, otpCode)
-                                                .onSuccess { verifiedPhone ->
-                                                    sandboxOtpHint = null
-                                                    errorMessage = null
-                                                    onPhoneContinue(verifiedPhone)
-                                                }
-                                                .onFailure { err ->
-                                                    errorMessage = err.localizedMessage
-                                                        ?: "Incorrect test verification code."
-                                                }
-                                            return@OrynPrimaryButton
-                                        }
-                                        isVerifyingCode = true
-                                        errorMessage = null
-                                        scope.launch {
-                                            val credential = PhoneAuthProvider.getCredential(vId, otpCode)
-                                            val res = phoneHelper.signInWithPhoneCredential(credential)
-                                            isVerifyingCode = false
-                                            res.onSuccess {
-                                                onAuthSuccess()
-                                            }.onFailure { err ->
-                                                errorMessage = err.localizedMessage
-                                                    ?: "Incorrect verification code. Please check and retry."
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("welcome_verify_otp_button")
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "CONTINUE WITH EMAIL",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OrynTerracotta
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Enter your email or virtual relay address to proceed directly to Oryn without signing in with Google.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OrynUmber
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OrynInputField(
-                                label = "Email Address",
-                                value = emailAddress,
-                                onValueChange = {
-                                    emailAddress = it.take(120)
-                                    errorMessage = null
-                                },
-                                placeholder = "maya.relay@privaterelay.oryn.app",
-                                keyboardType = KeyboardType.Email,
-                                testTag = "welcome_email_input"
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OrynSelectableChip(
-                                    label = "Use Demo Relay Email",
-                                    selected = emailAddress == "maya.relay@privaterelay.oryn.app",
-                                    onClick = {
-                                        emailAddress = "maya.relay@privaterelay.oryn.app"
-                                        errorMessage = null
-                                    },
-                                    modifier = Modifier.testTag("welcome_demo_email_chip")
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            OrynPrimaryButton(
-                                text = "Continue with Email",
-                                leadingIcon = Icons.Filled.AlternateEmail,
-                                containerColor = OrynEspresso,
-                                onClick = {
-                                    userInitiatedSignIn = true
-                                    val cleanEmail = emailAddress.trim()
-                                    if (!OrynValidators.isValidEmail(cleanEmail)) {
-                                        errorMessage = "Enter a valid email address (e.g. maya.relay@privaterelay.oryn.app)."
-                                        return@OrynPrimaryButton
-                                    }
-                                    errorMessage = null
-                                    onEmailContinue(cleanEmail)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("welcome_email_continue_button")
-                            )
-                        }
-                    }
-                }
-
-                if (!errorMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = OrynCrimsonSoft,
-                        border = BorderStroke(1.dp, OrynCrimson.copy(alpha = 0.25f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = errorMessage ?: "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OrynCrimson
-                            )
-                            if (authTab == 1) {
-                                if (!allowFakeNumberMode) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    OrynOutlinedButton(
-                                        text = "Enable Test / Fake Number Mode",
-                                        onClick = {
-                                            allowFakeNumberMode = true
-                                            errorMessage = null
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("enable_fake_mode_fallback_button")
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OrynOutlinedButton(
-                                    text = "Switch to Email",
-                                    onClick = {
-                                        authTab = 2
-                                        errorMessage = null
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("switch_to_email_fallback_button")
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                OrynOutlinedButton(
-                    text = stringResource(id = R.string.sign_up_cta),
-                    leadingIcon = Icons.Filled.PersonAdd,
-                    onClick = onNavigateToSignUp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("open_sign_up_button")
+                        .padding(4.dp)
+                ) {
+                    val isPhone = authTab == 0
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (isPhone) OrynSurfacePure else OrynLinen,
+                        shadowElevation = if (isPhone) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable { authTab = 0; errorMessage = null }
+                            .minimumInteractiveComponentSize()
+                            .testTag("auth_tab_phone")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Smartphone,
+                                contentDescription = null,
+                                tint = if (isPhone) OrynEspresso else OrynUmber,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Phone",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isPhone) OrynInk else OrynUmber
+                            )
+                        }
+                    }
+
+                    val isEmail = authTab == 1
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (isEmail) OrynSurfacePure else OrynLinen,
+                        shadowElevation = if (isEmail) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable { authTab = 1; errorMessage = null }
+                            .minimumInteractiveComponentSize()
+                            .testTag("auth_tab_email")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Email,
+                                contentDescription = null,
+                                tint = if (isEmail) OrynEspresso else OrynUmber,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Email",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isEmail) OrynInk else OrynUmber
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            if (authTab == 0) {
+                // Phone number header row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Phone number",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = OrynInk
+                    )
+                    Text(
+                        text = "SMS VERIFIED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynMutedTaupe
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Unified Country Dial Code + Phone Number Field
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OrynSurfacePure,
+                    border = BorderStroke(1.dp, OrynOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showCountryPicker = true }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .testTag("auth_country_dial_picker")
+                        ) {
+                            Text(
+                                text = selectedCountry.flag,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = selectedCountry.dialCode,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = OrynInk,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Select country dial code",
+                                tint = OrynUmber,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .width(1.dp)
+                                .height(24.dp)
+                                .background(OrynOutline)
+                        )
+
+                        BasicTextField(
+                            value = localPhoneInput,
+                            onValueChange = { localPhoneInput = it.take(24); errorMessage = null },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = OrynInk),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            cursorBrush = SolidColor(OrynEspresso),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (localPhoneInput.isEmpty()) {
+                                        Text(
+                                            text = "(555) 000-0000",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = OrynMutedTaupe
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("welcome_phone_input")
+                        )
+                    }
+                }
+            } else {
+                // Email header row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Email address",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = OrynInk
+                    )
+                    Text(
+                        text = "PRIVATE RELAY SUPPORTED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynMutedTaupe
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = emailAddress,
+                    onValueChange = { emailAddress = it.take(120); errorMessage = null },
+                    placeholder = {
+                        Text(
+                            text = "maya.relay@privaterelay.oryn.app",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = OrynMutedTaupe
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Email,
+                            contentDescription = null,
+                            tint = OrynUmber
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = OrynEspresso,
+                        unfocusedBorderColor = OrynOutline,
+                        focusedContainerColor = OrynSurfacePure,
+                        unfocusedContainerColor = OrynSurfacePure,
+                        focusedTextColor = OrynInk,
+                        unfocusedTextColor = OrynInk
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("welcome_email_input")
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OrynSelectableChip(
+                        label = "Fill Relay: maya.relay@privaterelay.oryn.app",
+                        selected = emailAddress == "maya.relay@privaterelay.oryn.app",
+                        onClick = { emailAddress = "maya.relay@privaterelay.oryn.app"; errorMessage = null },
+                        modifier = Modifier.testTag("welcome_demo_email_chip")
+                    )
+                }
+            }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Password row with Forgot password? link
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "Built for meaningful connections, shared values, and deliberate beginnings.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = OrynMutedTaupe,
-                    textAlign = TextAlign.Center
+                    text = "Password",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = OrynInk
+                )
+                Text(
+                    text = "Forgot password?",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = OrynTerracotta,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onNavigateToRecovery() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("open_account_recovery_button")
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it.take(80); errorMessage = null },
+                placeholder = {
+                    Text(
+                        text = "Enter your password",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = OrynMutedTaupe
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = OrynUmber
+                    )
+                },
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                            tint = OrynUmber
+                        )
+                    }
+                },
+                singleLine = true,
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = OrynEspresso,
+                    unfocusedBorderColor = OrynOutline,
+                    focusedContainerColor = OrynSurfacePure,
+                    unfocusedContainerColor = OrynSurfacePure,
+                    focusedTextColor = OrynInk,
+                    unfocusedTextColor = OrynInk
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("welcome_password_input")
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Protected Intentional Space reassurance card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OrynLinen,
+                border = BorderStroke(1.dp, OrynOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = OrynTerracottaSoft,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = null,
+                                tint = OrynEspresso,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Protected Intentional Space",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OrynInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Your profile remains confidential and is shared only with prospective partners you intentionally approve.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OrynUmber
+                        )
+                    }
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OrynCrimsonSoft,
+                    border = BorderStroke(1.dp, OrynCrimson.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMessage ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynCrimson,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Primary CTA: Sign In to Oryn
+            Button(
+                onClick = {
+                    if (authTab == 0) {
+                        val combined = if (localPhoneInput.trim().startsWith("+")) {
+                            localPhoneInput.trim()
+                        } else {
+                            "${selectedCountry.dialCode}${localPhoneInput.filter(Char::isDigit)}"
+                        }
+                        val normalized = PhoneNumberFormatter.normalizeToE164(combined)
+                        if (normalized == null || localPhoneInput.filter(Char::isDigit).length < 6) {
+                            errorMessage = "Enter a valid phone number linked to your account."
+                            return@Button
+                        }
+                        if (password.length < 6) {
+                            errorMessage = "Enter your account password (at least 6 characters)."
+                            return@Button
+                        }
+                        onPhoneContinue(normalized)
+                    } else {
+                        val cleanEmail = emailAddress.trim()
+                        if (!OrynValidators.isValidEmail(cleanEmail)) {
+                            errorMessage = "Enter a valid email address."
+                            return@Button
+                        }
+                        if (password.length < 6) {
+                            errorMessage = "Enter your account password (at least 6 characters)."
+                            return@Button
+                        }
+                        onEmailContinue(cleanEmail)
+                    }
+                },
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = OrynEspresso,
+                    contentColor = OrynCream
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("auth_sign_in_submit_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Sign In to Oryn",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Secondary Button: Identity Verified (Credential Manager / Google)
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = OrynLinen,
+                border = BorderStroke(1.dp, OrynOutline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .clickable(enabled = !isLoadingGoogle) {
+                        isLoadingGoogle = true
+                        errorMessage = null
+                        onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = {
+                                isLoadingGoogle = false
+                                onAuthSuccess()
+                            },
+                            onAuthError = {
+                                isLoadingGoogle = false
+                                errorMessage = it
+                            },
+                            scope = scope,
+                            onAuthCancelled = { isLoadingGoogle = false }
+                        )
+                    }
+                    .minimumInteractiveComponentSize()
+                    .testTag("google_sign_in_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isLoadingGoogle) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = OrynEspresso,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Fingerprint,
+                            contentDescription = null,
+                            tint = OrynTerracotta,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Identity Verified",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = OrynInk
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // New to Oryn? Create an account
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "New to Oryn? ",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OrynUmber
+                )
+                Text(
+                    text = "Create an account",
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                    color = OrynTerracotta,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onNavigateToSignUp() }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("open_sign_up_button")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "“Built for meaningful connections, shared values,\nand deliberate beginnings.”",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontStyle = FontStyle.Italic,
+                    fontFamily = MaterialTheme.typography.headlineSmall.fontFamily
+                ),
+                color = OrynMutedTaupe,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OrynSelectableChip(
+                    label = "Demo as Maya",
+                    selected = false,
+                    onClick = { onEnterInteractiveDemo(DemoPersona.MAYA) },
+                    modifier = Modifier.testTag("demo_enter_maya_button")
+                )
+                OrynSelectableChip(
+                    label = "Demo as Omar",
+                    selected = false,
+                    onClick = { onEnterInteractiveDemo(DemoPersona.OMAR) },
+                    modifier = Modifier.testTag("demo_enter_omar_button")
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showCountryPicker) {
+        OrynCountryPickerSheet(
+            title = "Select Country Code",
+            selectedIsoCodes = setOf(selectedCountry.iso3),
+            onDismiss = { showCountryPicker = false },
+            onSelectCountry = { country -> selectedCountry = country }
+        )
     }
 }

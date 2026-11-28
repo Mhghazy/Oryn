@@ -230,6 +230,14 @@ class PhoneVerificationHelper(
     fun isSandboxVerification(verificationId: String?): Boolean =
         verificationId?.startsWith("sandbox_otp_") == true
 
+    fun issueSandboxOtp(phoneNumber: String): Pair<String, String>? {
+        val normalizedPhone = PhoneNumberFormatter.normalizeToE164(phoneNumber) ?: return null
+        val sandboxId = "sandbox_otp_${System.currentTimeMillis()}_${kotlin.random.Random.nextInt(100, 999)}"
+        val demoCode = kotlin.random.Random.nextInt(100000, 999999).toString()
+        sandboxSessions[sandboxId] = SandboxOtpSession(normalizedPhone, demoCode)
+        return sandboxId to demoCode
+    }
+
     fun verifySandboxOtp(verificationId: String, enteredCode: String): Result<String> {
         val session = sandboxSessions[verificationId]
             ?: return Result.failure(

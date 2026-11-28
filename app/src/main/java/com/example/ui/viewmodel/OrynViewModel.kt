@@ -5,17 +5,27 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.MapboxLocationRepository
+import com.example.data.OrynDemoSeedData
 import com.example.data.OrynRepository
 import com.example.data.PhoneNumberFormatter
 import com.example.data.PhoneVerificationHelper
+import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.game.BoardSquare
+import com.example.domain.game.ChessGameState
+import com.example.domain.game.OrynChessEngine
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionLike
+import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.IdDocumentType
+import com.example.domain.model.IdVerificationTelemetry
 import com.example.domain.model.MapboxPlace
 import com.example.domain.model.MatchThread
 import com.example.domain.model.SignUpDraft
 import com.example.domain.model.UiState
 import com.example.domain.model.UserAccount
+import com.example.domain.model.defaultInterestedInForGender
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -35,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Date
 
 data class PhoneOtpUiState(
     val phoneNumber: String = "",
@@ -65,17 +76,26 @@ class OrynViewModel(
     private val repository: OrynRepository,
     val mapboxRepository: MapboxLocationRepository,
     private val phoneHelper: PhoneVerificationHelper,
-    val currentUserId: String,
+    initialUserId: String,
     val userEmail: String,
     initialDisplayName: String,
     private val userPhone: String = "",
     signUpDraft: SignUpDraft? = null,
-    val isLocalSession: Boolean = false
+    val isLocalSession: Boolean = false,
+    initialDemoPersona: DemoPersona? = null
 ) : ViewModel() {
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5000L
     }
+
+    private val _activePersona = MutableStateFlow(initialDemoPersona ?: DemoPersona.CUSTOM)
+    val activePersona: StateFlow<DemoPersona> = _activePersona.asStateFlow()
+
+    val currentUserId: String
+        get() = _localAccount.value?.userId ?: fallbackUid
+
+    private val fallbackUid: String = initialUserId
 
     private fun resolveCityDefaults(city: String): Triple<Double, Double, String> =
         when (city.trim().lowercase()) {
@@ -84,7 +104,7 @@ class OrynViewModel(
             "toronto" -> Triple(43.6709, -79.3933, "Yorkville")
             "istanbul" -> Triple(41.0522, 28.9939, "Nişantaşı")
             "chicago" -> Triple(41.9214, -87.6513, "Lincoln Park")
-            else -> Triple(51.5074, -0.1278, "Marylebone")
+            else -> Triple(51.5203, -0.1554, "Marylebone")
         }
 
     private val seededCity = signUpDraft?.cityName?.trim()?.takeIf { it.isNotEmpty() } ?: "London"
@@ -94,48 +114,21 @@ class OrynViewModel(
     private val seededEmail = signUpDraft?.email?.trim()?.takeIf { it.isNotEmpty() } ?: userEmail.trim()
     private val seededPhone = signUpDraft?.phoneNumber?.trim()?.takeIf { it.isNotEmpty() } ?: userPhone.trim()
 
-    private val _localAccount = MutableStateFlow<UserAccount?>(
-        if (isLocalSession) {
-            UserAccount(
-                userId = currentUserId,
-                email = seededEmail,
-                phoneNumber = seededPhone,
-                phoneVerified = seededPhone.isNotBlank(),
-                latitude = seededCoords.first,
-                longitude = seededCoords.second,
-                cityName = seededCity,
-                neighborhoodName = seededCoords.third,
-                onboardingComplete = false
-            )
-        } else {
-            null
-        }
-    )
-
-    private val _localProfile = MutableStateFlow<DiscoveryProfile?>(
-        if (isLocalSession) {
-            DiscoveryProfile(
-                userId = currentUserId,
-                displayName = seededName,
-                age = (signUpDraft?.age ?: 28L).coerceIn(18L, 99L),
-                gender = signUpDraft?.gender?.trim()?.takeIf { it.isNotEmpty() } ?: "Woman",
-                faith = "Muslim",
-                cityName = seededCity,
-                neighborhoodName = seededCoords.third,
-                latitude = seededCoords.first,
-                longitude = seededCoords.second,
-                phoneVerified = seededPhone.isNotBlank(),
-                discoverable = true
-            )
-        } else {
-            null
-        }
-    )
-
+    private val _localAccount = MutableStateFlow<UserAccount?>(null)
+    private val _localProfile = MutableStateFlow<DiscoveryProfile?>(null)
     private val _localLikes = MutableStateFlow<List<ConnectionLike>>(emptyList())
     private val _localMatches = MutableStateFlow<List<MatchThread>>(emptyList())
     private val _localMessagesByMatch = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
-    private val _localCandidates = MutableStateFlow<List<DiscoveryProfile>>(emptyList())
+    private val _localCandidates = MutableStateFlow(OrynDemoSeedData.allDemoCandidates())
+
+    private val _idTelemetry = MutableStateFlow(IdVerificationTelemetry())
+    val idTelemetry: StateFlow<IdVerificationTelemetry> = _idTelemetry.asStateFlow()
+
+    private val _chessByMatch = MutableStateFlow<Map<String, ChessGameState>>(emptyMap())
+    val chessByMatch: StateFlow<Map<String, ChessGameState>> = _chessByMatch.asStateFlow()
+
+    private val _quizAnswersByMatch = MutableStateFlow<Map<String, Map<String, Int>>>(emptyMap())
+    val quizAnswersByMatch: StateFlow<Map<String, Map<String, Int>>> = _quizAnswersByMatch.asStateFlow()
 
     private fun <T> Flow<T>.toUiStateFlow(errorLabel: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -144,53 +137,30 @@ class OrynViewModel(
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                emit(UiState.Error(rootError.message ?: errorLabel))
+                emit(UiState.Error((firestoreError ?: error).message ?: errorLabel))
             }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                initialValue = UiState.Loading
-            )
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
     val accountState: StateFlow<UiState<UserAccount?>> =
-        if (isLocalSession) {
-            _localAccount.toUiStateFlow("Unable to load account settings")
-        } else {
-            repository.observeMyAccount(currentUserId)
-                .toUiStateFlow("Unable to load account settings")
-        }
+        if (isLocalSession) _localAccount.toUiStateFlow("Unable to load account settings")
+        else repository.observeMyAccount(initialUserId).toUiStateFlow("Unable to load account settings")
 
     val myProfileState: StateFlow<UiState<DiscoveryProfile?>> =
-        if (isLocalSession) {
-            _localProfile.toUiStateFlow("Unable to load your profile")
-        } else {
-            repository.observeMyProfile(currentUserId)
-                .toUiStateFlow("Unable to load your profile")
-        }
+        if (isLocalSession) _localProfile.toUiStateFlow("Unable to load your profile")
+        else repository.observeMyProfile(initialUserId).toUiStateFlow("Unable to load your profile")
 
     val likesState: StateFlow<UiState<List<ConnectionLike>>> =
-        if (isLocalSession) {
-            _localLikes.toUiStateFlow("Unable to load likes")
-        } else {
-            repository.observeLikes(currentUserId)
-                .toUiStateFlow("Unable to load likes")
-        }
+        if (isLocalSession) _localLikes.toUiStateFlow("Unable to load likes")
+        else repository.observeLikes(initialUserId).toUiStateFlow("Unable to load likes")
 
     val matchesState: StateFlow<UiState<List<MatchThread>>> =
-        if (isLocalSession) {
-            _localMatches.toUiStateFlow("Unable to load mindful connections")
-        } else {
-            repository.observeMatches(currentUserId)
-                .toUiStateFlow("Unable to load mindful connections")
-        }
+        if (isLocalSession) _localMatches.toUiStateFlow("Unable to load mindful connections")
+        else repository.observeMatches(initialUserId).toUiStateFlow("Unable to load mindful connections")
 
     private val rawDiscoverableProfiles: Flow<List<DiscoveryProfile>> =
-        if (isLocalSession) {
-            _localCandidates
-        } else {
-            repository.observeDiscoverableProfiles(currentUserId)
-        }
+        if (isLocalSession) _localCandidates
+        else repository.observeDiscoverableProfiles(initialUserId)
+            .map { live -> (live + OrynDemoSeedData.allDemoCandidates()).distinctBy { it.userId } }
 
     val discoverBundleState: StateFlow<UiState<DiscoverFeedBundle>> = combine(
         accountState,
@@ -203,53 +173,27 @@ class OrynViewModel(
             profState is UiState.Error -> UiState.Error(profState.message)
             lkState is UiState.Error -> UiState.Error(lkState.message)
             accState is UiState.Success && profState is UiState.Success && lkState is UiState.Success -> {
-                val account = accState.data ?: UserAccount(userId = currentUserId, email = userEmail)
-                val myProfile = profState.data ?: DiscoveryProfile(userId = currentUserId, displayName = "Oryn Member")
+                val account = accState.data ?: UserAccount(userId = currentUserId, email = seededEmail)
+                val myProfile = profState.data ?: DiscoveryProfile(userId = currentUserId, displayName = seededName)
                 val likes = lkState.data
-                val sentToUids = likes.filter { it.fromUid == currentUserId }.map { it.toUid }.toSet()
+                val sentToUids = likes.filter { it.fromUid == account.userId }.map { it.toUid }.toSet()
                 val incomingPendingMap = likes
-                    .filter { it.toUid == currentUserId && it.status == "pending" }
+                    .filter { it.toUid == account.userId && it.status == "pending" }
                     .associateBy { it.fromUid }
-                val passedSet = account.passedUids.toSet()
-
-                val filtered = profiles.filter { candidate ->
-                    if (candidate.userId == currentUserId) return@filter false
-                    if (candidate.userId in passedSet) return@filter false
-                    if (candidate.userId in sentToUids) return@filter false
-                    val inAgeRange = candidate.age in account.minAge..account.maxAge
-                    if (!inAgeRange) return@filter false
-                    val distKm = candidate.distanceKmFrom(account.latitude, account.longitude)
-                    when (account.reachMode) {
-                        "worldwide" -> true
-                        "regional" -> distKm <= account.maxDistanceKm.coerceAtLeast(150L)
-                        else -> distKm <= account.maxDistanceKm
-                    }
-                }.sortedBy { it.distanceKmFrom(account.latitude, account.longitude) }
-
+                val excluded = account.passedUids.toSet() + sentToUids
+                val ranked = OrynCompatibilityEngine.filterAndRank(account, myProfile, profiles, excluded)
                 UiState.Success(
                     DiscoverFeedBundle(
                         account = account,
                         myProfile = myProfile,
-                        candidates = filtered,
+                        candidates = ranked,
                         incomingLikesByUid = incomingPendingMap
                     )
                 )
             }
             else -> UiState.Loading
         }
-    }
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            emit(UiState.Error((firestoreError ?: error).message ?: "Unable to load Discover"))
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
-        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
     private val _activeMatchId = MutableStateFlow<String?>(null)
     val activeMatchId: StateFlow<String?> = _activeMatchId.asStateFlow()
@@ -258,27 +202,15 @@ class OrynViewModel(
         .flatMapLatest { matchId ->
             if (matchId.isNullOrBlank()) {
                 flowOf(UiState.Success(emptyList()))
-            } else if (isLocalSession) {
-                _localMessagesByMatch.map<Map<String, List<ChatMessage>>, UiState<List<ChatMessage>>> { byMatch ->
-                    UiState.Success(byMatch[matchId].orEmpty())
-                }
+            } else if (isLocalSession || matchId.startsWith("demo_")) {
+                _localMessagesByMatch.map { UiState.Success(it[matchId].orEmpty()) }
             } else {
                 repository.observeMessages(matchId, currentUserId)
                     .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }
-                    .catch { error ->
-                        val firestoreError = generateSequence(error) { it.cause }
-                            .filterIsInstance<FirebaseFirestoreException>()
-                            .firstOrNull()
-                        if (firestoreError == null && error is CancellationException) throw error
-                        emit(UiState.Error((firestoreError ?: error).message ?: "Unable to load messages"))
-                    }
+                    .catch { emit(UiState.Error(it.message ?: "Unable to load messages")) }
             }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
     private val _phoneOtpState = MutableStateFlow(PhoneOtpUiState())
     val phoneOtpState: StateFlow<PhoneOtpUiState> = _phoneOtpState.asStateFlow()
@@ -298,50 +230,237 @@ class OrynViewModel(
     private var countdownJob: Job? = null
 
     init {
-        if (!isLocalSession) {
+        if (isLocalSession) {
+            seedLocalSession(initialDemoPersona ?: DemoPersona.CUSTOM, signUpDraft)
+        } else {
             viewModelScope.launch {
-                repository.ensureAccountInitialized(
-                    email = userEmail,
-                    displayName = initialDisplayName,
-                    phoneNumber = userPhone,
-                    signUpDraft = signUpDraft
+                repository.ensureAccountInitialized(seededEmail, initialDisplayName, seededPhone, signUpDraft)
+            }
+        }
+        val initialPhone = PhoneNumberFormatter.normalizeToE164(seededPhone) ?: "+447700900123"
+        val issued = phoneHelper.issueSandboxOtp(initialPhone)
+        if (issued != null) {
+            _phoneOtpState.value = PhoneOtpUiState(
+                phoneNumber = initialPhone,
+                channel = "sms",
+                verificationId = issued.first,
+                sandboxOtpHint = issued.second,
+                codeSent = true,
+                countdownSeconds = 45,
+                allowFakeNumberTesting = true
+            )
+            startCountdown()
+        }
+    }
+
+    private fun seedLocalSession(persona: DemoPersona, draft: SignUpDraft?) {
+        _activePersona.value = persona
+        val profile = when (persona) {
+            DemoPersona.MAYA -> OrynDemoSeedData.mayaProfile()
+            DemoPersona.OMAR -> OrynDemoSeedData.omarProfile()
+            DemoPersona.CUSTOM -> {
+                val resolvedGender = draft?.gender?.takeIf { it.isNotBlank() } ?: "Woman"
+                DiscoveryProfile(
+                    userId = fallbackUid,
+                    displayName = seededName,
+                    age = (draft?.age ?: 28L).coerceIn(18L, 99L),
+                    dateOfBirthIso = draft?.dateOfBirthIso ?: "1998-03-28",
+                    gender = resolvedGender,
+                    interestedIn = defaultInterestedInForGender(resolvedGender),
+                    maritalStatus = draft?.relationshipStatus?.takeIf { it.isNotBlank() } ?: "Single",
+                    faith = "Muslim",
+                    faithBranch = "Sunni",
+                    schoolOfThought = "Hanafi",
+                    cityName = seededCity,
+                    neighborhoodName = seededCoords.third,
+                    latitude = seededCoords.first,
+                    longitude = seededCoords.second,
+                    photoUrl = if (resolvedGender.equals("Man", ignoreCase = true)) {
+                        "drawable://img_omar_portrait"
+                    } else {
+                        "drawable://img_maya_portrait"
+                    },
+                    phoneVerified = seededPhone.isNotBlank(),
+                    discoverable = true
                 )
+            }
+        }
+        val account = if (persona != DemoPersona.CUSTOM) {
+            OrynDemoSeedData.demoAccountFor(persona, profile)
+        } else {
+            UserAccount(
+                userId = fallbackUid,
+                email = seededEmail,
+                phoneNumber = seededPhone,
+                phoneVerified = seededPhone.isNotBlank(),
+                countryIso3 = draft?.countryIso3 ?: "GBR",
+                countryName = draft?.countryName ?: "United Kingdom",
+                dialCode = draft?.dialCode ?: "+44",
+                latitude = seededCoords.first,
+                longitude = seededCoords.second,
+                cityName = seededCity,
+                neighborhoodName = seededCoords.third,
+                onboardingComplete = false
+            )
+        }
+        _localAccount.value = account
+        _localProfile.value = profile
+        _localLikes.value = OrynDemoSeedData.seededLikesFor(profile.userId, profile)
+        val (matches, msgs) = OrynDemoSeedData.seededMatchesFor(profile.userId, profile)
+        _localMatches.value = matches
+        _localMessagesByMatch.value = msgs
+        _chessByMatch.value = matches.associate { it.id to ChessGameState() }
+        if (persona != DemoPersona.CUSTOM) {
+            _idTelemetry.value = IdVerificationTelemetry(
+                documentType = IdDocumentType.NATIONAL_ID,
+                frontCaptured = true,
+                backCaptured = true,
+                selfieCaptured = true,
+                status = "verified"
+            )
+        }
+    }
+
+    fun switchDemoPersona(persona: DemoPersona) {
+        if (!isLocalSession) return
+        _activeMatchId.value = null
+        seedLocalSession(persona, null)
+        _bannerMessage.value = "Switched interactive demo to ${persona.displayLabel}"
+    }
+
+    fun clearBanner() { _bannerMessage.value = null }
+
+    fun openMatchChat(matchId: String?) {
+        _activeMatchId.value = matchId
+        if (matchId != null) {
+            _localMatches.update { list ->
+                list.map { if (it.id == matchId) it.copy(unreadCount = 0) else it }
+            }
+            if (!_chessByMatch.value.containsKey(matchId)) {
+                _chessByMatch.update { it + (matchId to ChessGameState()) }
             }
         }
     }
 
-    fun clearBanner() {
-        _bannerMessage.value = null
+    // ID Verification & Simulated Camera Telemetry
+    fun selectIdDocumentType(type: IdDocumentType) {
+        _idTelemetry.update {
+            it.copy(
+                documentType = type,
+                capturingBackSide = false,
+                frontCaptured = false,
+                backCaptured = false,
+                status = "unverified"
+            )
+        }
     }
 
-    fun openMatchChat(matchId: String?) {
-        _activeMatchId.value = matchId
+    fun toggleLowLightSimulation() {
+        _idTelemetry.update { cur ->
+            val low = !cur.simulateLowLightIssue
+            cur.copy(
+                simulateLowLightIssue = low,
+                lightingScore = if (low) 0.42f else 0.94f,
+                glareScore = if (low) 0.38f else 0.08f,
+                distanceAligned = !low,
+                mrzOrBarcodeDetected = !low
+            )
+        }
     }
 
-    fun updatePhoneDraft(phone: String) {
-        _phoneOtpState.update { it.copy(phoneNumber = phone, errorMessage = null) }
+    fun captureIdScannerSide() {
+        val current = _idTelemetry.value
+        if (current.simulateLowLightIssue) {
+            _bannerMessage.value = "Adjust ambient lighting & reduce glare before capturing."
+            return
+        }
+        if (!current.frontCaptured) {
+            val doneImmediately = !current.documentType.requiresBackSide
+            _idTelemetry.update {
+                it.copy(
+                    frontCaptured = true,
+                    capturingBackSide = current.documentType.requiresBackSide,
+                    backCaptured = doneImmediately,
+                    status = if (doneImmediately) "verified" else "pending_review"
+                )
+            }
+            if (doneImmediately) {
+                markLocalIdVerified(current.documentType)
+            } else {
+                _bannerMessage.value = "Front captured. Now flip to scan the back side."
+            }
+        } else if (current.documentType.requiresBackSide && !current.backCaptured) {
+            _idTelemetry.update {
+                it.copy(backCaptured = true, capturingBackSide = false, status = "verified")
+            }
+            markLocalIdVerified(current.documentType)
+        }
     }
 
-    fun setFakeNumberTestingMode(enabled: Boolean) {
-        _phoneOtpState.update { it.copy(allowFakeNumberTesting = enabled, errorMessage = null) }
+    fun markSelfieVerified() {
+        _idTelemetry.update { it.copy(selfieCaptured = true) }
+        _bannerMessage.value = "Liveness selfie aligned & encrypted"
     }
 
+    private fun markLocalIdVerified(type: IdDocumentType) {
+        _localAccount.update { it?.copy(idVerified = true, verifiedDocType = type.name.lowercase()) }
+        _localProfile.update { it?.copy(idVerified = true, photoVerified = true) }
+        _bannerMessage.value = "${type.label} verified via 256-bit vault!"
+    }
+
+    // Phone OTP
+    fun updatePhoneDraft(phone: String) { _phoneOtpState.update { it.copy(phoneNumber = phone, errorMessage = null) } }
+    fun setFakeNumberTestingMode(enabled: Boolean) { _phoneOtpState.update { it.copy(allowFakeNumberTesting = enabled, errorMessage = null) } }
     fun updatePhoneChannel(channel: String) {
-        _phoneOtpState.update { it.copy(channel = channel, errorMessage = null) }
+        val current = _phoneOtpState.value
+        val targetPhone = PhoneNumberFormatter.normalizeToE164(current.phoneNumber) ?: "+447700900123"
+        val issued = phoneHelper.issueSandboxOtp(targetPhone)
+        _phoneOtpState.update {
+            it.copy(
+                channel = channel,
+                phoneNumber = targetPhone,
+                verificationId = issued?.first ?: it.verificationId,
+                sandboxOtpHint = issued?.second ?: it.sandboxOtpHint,
+                codeSent = true,
+                otpCode = "",
+                errorMessage = null
+            )
+        }
+        startCountdown()
+        _bannerMessage.value = "Verification code sent via ${channel.replaceFirstChar(Char::uppercase)}"
     }
-
+    fun updatePhoneAndIssueSandboxOtp(newPhone: String) {
+        val normalized = PhoneNumberFormatter.normalizeToE164(newPhone)
+        if (normalized == null) {
+            _phoneOtpState.update { it.copy(errorMessage = "Enter a valid phone number.") }
+            return
+        }
+        val issued = phoneHelper.issueSandboxOtp(normalized)
+        _phoneOtpState.update {
+            it.copy(
+                phoneNumber = normalized,
+                verificationId = issued?.first,
+                sandboxOtpHint = issued?.second,
+                codeSent = issued != null,
+                otpCode = "",
+                errorMessage = null
+            )
+        }
+        if (isLocalSession) {
+            _localAccount.update { it?.copy(phoneNumber = normalized) }
+        }
+        startCountdown()
+        _bannerMessage.value = "Updated number & sent code to $normalized"
+    }
     fun updateOtpCode(code: String) {
-        val digitsOnly = code.filter { it.isDigit() }.take(6)
-        _phoneOtpState.update { it.copy(otpCode = digitsOnly, errorMessage = null) }
+        _phoneOtpState.update { it.copy(otpCode = code.filter(Char::isDigit).take(6), errorMessage = null) }
     }
 
     fun sendPhoneOtp(activity: Activity) {
         val current = _phoneOtpState.value
         val normalized = PhoneNumberFormatter.normalizeToE164(current.phoneNumber)
         if (normalized == null) {
-            _phoneOtpState.update {
-                it.copy(errorMessage = "Enter a valid phone or fake number (e.g. +1 650-555-3434, 555-0199, or 07700 900123).")
-            }
+            _phoneOtpState.update { it.copy(errorMessage = "Enter a valid phone number (e.g. +44 7700 900123 or 555-0199).") }
             return
         }
         _phoneOtpState.update { it.copy(isSending = true, sandboxOtpHint = null, errorMessage = null) }
@@ -351,66 +470,37 @@ class OrynViewModel(
             resendToken = current.resendToken,
             bypassAppVerificationForTesting = current.allowFakeNumberTesting,
             forceSandboxMode = isLocalSession || current.allowFakeNumberTesting,
-            onCodeSent = { verificationId, token ->
+            onCodeSent = { vId, token ->
                 _phoneOtpState.update {
-                    it.copy(
-                        isSending = false,
-                        codeSent = true,
-                        verificationId = verificationId,
-                        resendToken = token,
-                        sandboxOtpHint = null,
-                        errorMessage = null
-                    )
+                    it.copy(isSending = false, codeSent = true, verificationId = vId, resendToken = token, sandboxOtpHint = null)
                 }
                 startCountdown()
             },
-            onSandboxCodeSent = { verificationId, demoCode ->
+            onSandboxCodeSent = { vId, demoCode ->
                 _phoneOtpState.update {
-                    it.copy(
-                        isSending = false,
-                        codeSent = true,
-                        verificationId = verificationId,
-                        sandboxOtpHint = demoCode,
-                        errorMessage = null
-                    )
+                    it.copy(isSending = false, codeSent = true, verificationId = vId, sandboxOtpHint = demoCode)
                 }
                 startCountdown()
             },
             onAutoVerified = { credential ->
                 viewModelScope.launch {
-                    val linkRes = phoneHelper.linkPhoneCredential(credential)
-                    if (linkRes.isSuccess) {
+                    val res = phoneHelper.linkPhoneCredential(credential)
+                    if (res.isSuccess) {
                         repository.markPhoneVerified(normalized, current.channel)
-                        _phoneOtpState.update {
-                            it.copy(
-                                isSending = false,
-                                verified = true,
-                                codeSent = true,
-                                sandboxOtpHint = null,
-                                errorMessage = null
-                            )
-                        }
+                        _phoneOtpState.update { it.copy(isSending = false, verified = true, codeSent = true) }
                         _bannerMessage.value = "Phone verified automatically"
                     } else {
-                        _phoneOtpState.update {
-                            it.copy(
-                                isSending = false,
-                                errorMessage = linkRes.exceptionOrNull()?.localizedMessage ?: "Verification failed"
-                            )
-                        }
+                        _phoneOtpState.update { it.copy(isSending = false, errorMessage = res.exceptionOrNull()?.localizedMessage) }
                     }
                 }
             },
-            onVerificationFailed = { err ->
-                _phoneOtpState.update { it.copy(isSending = false, errorMessage = err) }
-            }
+            onVerificationFailed = { err -> _phoneOtpState.update { it.copy(isSending = false, errorMessage = err) } }
         )
     }
 
-    fun verifyOtpCode() {
+    fun verifyOtpCode(onVerified: () -> Unit = {}) {
         val state = _phoneOtpState.value
-        val vId = state.verificationId
-        if (vId.isNullOrBlank()) {
+        val vId = state.verificationId ?: run {
             _phoneOtpState.update { it.copy(errorMessage = "Request a verification code first.") }
             return
         }
@@ -422,96 +512,47 @@ class OrynViewModel(
         _phoneOtpState.update { it.copy(isVerifying = true, errorMessage = null) }
         viewModelScope.launch {
             if (phoneHelper.isSandboxVerification(vId)) {
-                val sandboxRes = phoneHelper.verifySandboxOtp(vId, state.otpCode)
-                sandboxRes.onSuccess { verifiedPhone ->
+                phoneHelper.verifySandboxOtp(vId, state.otpCode).onSuccess { verifiedPhone ->
                     if (isLocalSession) {
-                        _localAccount.update { current ->
-                            (current ?: UserAccount(userId = currentUserId, email = seededEmail)).copy(
-                                phoneNumber = verifiedPhone,
-                                phoneChannel = state.channel,
-                                phoneVerified = true
-                            )
-                        }
-                        _localProfile.update { current ->
-                            current?.copy(phoneVerified = true)
-                        }
+                        _localAccount.update { it?.copy(phoneNumber = verifiedPhone, phoneChannel = state.channel, phoneVerified = true) }
+                        _localProfile.update { it?.copy(phoneVerified = true) }
                     } else {
                         repository.markPhoneVerified(verifiedPhone, state.channel)
                     }
-                    _phoneOtpState.update {
-                        it.copy(
-                            isVerifying = false,
-                            verified = true,
-                            sandboxOtpHint = null,
-                            errorMessage = null
-                        )
-                    }
-                    _bannerMessage.value = "Test phone number verified ($verifiedPhone)"
+                    _phoneOtpState.update { it.copy(isVerifying = false, verified = true, sandboxOtpHint = null) }
+                    _bannerMessage.value = "Verified $verifiedPhone via ${state.channel.uppercase()}"
+                    onVerified()
                 }.onFailure { err ->
-                    _phoneOtpState.update {
-                        it.copy(
-                            isVerifying = false,
-                            errorMessage = err.localizedMessage
-                                ?: "Incorrect verification code. Please check and retry."
-                        )
-                    }
+                    _phoneOtpState.update { it.copy(isVerifying = false, errorMessage = err.localizedMessage ?: "Incorrect code.") }
                 }
                 return@launch
             }
-
             val credential = PhoneAuthProvider.getCredential(vId, state.otpCode)
             val result = phoneHelper.linkPhoneCredential(credential)
             if (result.isSuccess) {
                 repository.markPhoneVerified(normalized, state.channel)
-                _phoneOtpState.update {
-                    it.copy(isVerifying = false, verified = true, errorMessage = null)
-                }
+                _phoneOtpState.update { it.copy(isVerifying = false, verified = true) }
                 _bannerMessage.value = "Phone number verified & secured"
+                onVerified()
             } else {
-                _phoneOtpState.update {
-                    it.copy(
-                        isVerifying = false,
-                        errorMessage = result.exceptionOrNull()?.localizedMessage
-                            ?: "Incorrect verification code. Please check and retry."
-                    )
-                }
+                _phoneOtpState.update { it.copy(isVerifying = false, errorMessage = result.exceptionOrNull()?.localizedMessage) }
             }
         }
     }
 
     fun saveUnverifiedContactPhone(onSaved: () -> Unit = {}) {
         val state = _phoneOtpState.value
-        val normalized = PhoneNumberFormatter.normalizeToE164(state.phoneNumber)
-        if (normalized == null) {
-            _phoneOtpState.update {
-                it.copy(errorMessage = "Enter a valid or fake number first (e.g. +1 650-555-3434 or 555-0199).")
-            }
-            return
-        }
+        val normalized = PhoneNumberFormatter.normalizeToE164(state.phoneNumber) ?: return
         if (isLocalSession) {
-            _localAccount.update { current ->
-                (current ?: UserAccount(userId = currentUserId, email = seededEmail)).copy(
-                    phoneNumber = normalized,
-                    phoneChannel = state.channel,
-                    phoneVerified = false
-                )
-            }
-            _bannerMessage.value = "Saved $normalized (OTP verification pending)"
+            _localAccount.update { it?.copy(phoneNumber = normalized, phoneChannel = state.channel, phoneVerified = false) }
             onSaved()
             return
         }
-        _phoneOtpState.update { it.copy(isSavingContact = true, errorMessage = null) }
         viewModelScope.launch {
+            _phoneOtpState.update { it.copy(isSavingContact = true) }
             val res = repository.saveContactPhoneNumber(normalized, state.channel)
-            _phoneOtpState.update { it.copy(isSavingContact = false, verified = false) }
-            res.onSuccess {
-                _bannerMessage.value = "Saved $normalized (OTP verification pending)"
-                onSaved()
-            }.onFailure { err ->
-                _phoneOtpState.update {
-                    it.copy(errorMessage = err.localizedMessage ?: "Unable to save phone number")
-                }
-            }
+            _phoneOtpState.update { it.copy(isSavingContact = false) }
+            if (res.isSuccess) onSaved()
         }
     }
 
@@ -538,215 +579,308 @@ class OrynViewModel(
             _isSearchingPlaces.value = true
             val res = mapboxRepository.fetchCurrentDevicePlace(context)
             _isSearchingPlaces.value = false
-            res.onSuccess { place ->
-                onResolved(place)
-                _bannerMessage.value = "Zone centered on ${place.cityName}"
-            }.onFailure { err ->
-                _bannerMessage.value = err.localizedMessage ?: "Unable to fetch GPS coordinates"
+            res.onSuccess {
+                onResolved(it)
+                _bannerMessage.value = "Privacy halo centered on ${it.cityName}"
+            }.onFailure {
+                _bannerMessage.value = it.localizedMessage ?: "Unable to fetch GPS location"
             }
         }
     }
 
     fun completeOnboarding(account: UserAccount, profile: DiscoveryProfile) {
+        val verifiedPhone = account.phoneVerified || _phoneOtpState.value.verified
+        val idDone = _idTelemetry.value.status == "verified" || account.idVerified
+        val finalAccount = account.copy(phoneVerified = verifiedPhone, idVerified = idDone, onboardingComplete = true)
+        val finalProfile = profile.copy(phoneVerified = verifiedPhone, idVerified = idDone, discoverable = !account.discreetMode)
         if (isLocalSession) {
-            val verifiedPhone = account.phoneVerified || _phoneOtpState.value.verified
-            _localAccount.value = account.copy(
-                phoneVerified = verifiedPhone,
-                onboardingComplete = true
-            )
-            _localProfile.value = profile.copy(
-                phoneVerified = verifiedPhone,
-                discoverable = !account.discreetMode
-            )
-            _bannerMessage.value = "Welcome to Oryn. Your profile is ready."
+            _localAccount.value = finalAccount
+            _localProfile.value = finalProfile
+            if (_activePersona.value == DemoPersona.CUSTOM || _localLikes.value.isEmpty()) {
+                _localLikes.value = OrynDemoSeedData.seededLikesFor(finalProfile.userId, finalProfile)
+            }
+            if (_activePersona.value == DemoPersona.CUSTOM || _localMatches.value.isEmpty()) {
+                val (m, msgs) = OrynDemoSeedData.seededMatchesFor(finalProfile.userId, finalProfile)
+                _localMatches.value = m
+                _localMessagesByMatch.value = msgs
+                _chessByMatch.value = m.associate { it.id to ChessGameState() }
+            }
+            _bannerMessage.value = "Welcome to Oryn. Your intentional profile is live."
             return
         }
         viewModelScope.launch {
             _isSaving.value = true
-            val verifiedPhone = account.phoneVerified || _phoneOtpState.value.verified
-            val res = repository.saveOnboardingProfile(
-                account = account.copy(
-                    phoneVerified = verifiedPhone,
-                    onboardingComplete = true
-                ),
-                profile = profile.copy(
-                    phoneVerified = verifiedPhone,
-                    discoverable = !account.discreetMode
-                )
-            )
+            val res = repository.saveOnboardingProfile(finalAccount, finalProfile)
             _isSaving.value = false
-            res.onSuccess {
-                _bannerMessage.value = "Welcome to Oryn. Your intentional profile is live."
-            }.onFailure { err ->
-                _bannerMessage.value = err.localizedMessage ?: "Failed to save profile"
-            }
+            res.onSuccess { _bannerMessage.value = "Welcome to Oryn. Your intentional profile is live." }
+                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Failed to save profile" }
         }
     }
 
-    fun updatePreferencesAndZone(
-        latitude: Double,
-        longitude: Double,
-        cityName: String,
-        neighborhoodName: String,
-        maxDistanceKm: Long,
-        locationPrecision: String,
-        reachMode: String,
-        minAge: Long,
-        maxAge: Long,
-        discreetMode: Boolean
+    fun updateAccountAndProfile(
+        updatedAccount: UserAccount,
+        updatedProfile: DiscoveryProfile,
+        bannerFeedback: String? = "Profile & privacy preferences saved"
     ) {
+        val effectiveDiscoverable = !updatedAccount.discreetMode && !updatedAccount.sanctuaryBreak
+        val syncedProfile = updatedProfile.copy(discoverable = effectiveDiscoverable)
         if (isLocalSession) {
-            _localAccount.update { current ->
-                (current ?: UserAccount(userId = currentUserId, email = seededEmail)).copy(
-                    latitude = latitude,
-                    longitude = longitude,
-                    cityName = cityName,
-                    neighborhoodName = neighborhoodName,
-                    maxDistanceKm = maxDistanceKm,
-                    locationPrecision = locationPrecision,
-                    reachMode = reachMode,
-                    minAge = minAge,
-                    maxAge = maxAge,
-                    discreetMode = discreetMode
-                )
+            _localAccount.value = updatedAccount
+            _localProfile.value = syncedProfile
+            if (!bannerFeedback.isNullOrBlank()) {
+                _bannerMessage.value = bannerFeedback
             }
-            _localProfile.update { current ->
-                (current ?: DiscoveryProfile(userId = currentUserId, displayName = seededName)).copy(
-                    latitude = latitude,
-                    longitude = longitude,
-                    cityName = cityName,
-                    neighborhoodName = neighborhoodName,
-                    discoverable = !discreetMode
-                )
-            }
-            _bannerMessage.value = "Discovery & privacy preferences updated"
             return
         }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.updateDiscoveryLocationAndPreferences(
-                latitude = latitude,
-                longitude = longitude,
-                cityName = cityName,
-                neighborhoodName = neighborhoodName,
-                maxDistanceKm = maxDistanceKm,
-                locationPrecision = locationPrecision,
-                reachMode = reachMode,
-                minAge = minAge,
-                maxAge = maxAge,
-                discreetMode = discreetMode
-            )
+            val res = repository.saveOnboardingProfile(updatedAccount, syncedProfile)
             _isSaving.value = false
             res.onSuccess {
-                _bannerMessage.value = "Discovery & privacy preferences updated"
-            }.onFailure { err ->
-                _bannerMessage.value = err.localizedMessage ?: "Could not save preferences"
-            }
+                if (!bannerFeedback.isNullOrBlank()) {
+                    _bannerMessage.value = bannerFeedback
+                }
+            }.onFailure { _bannerMessage.value = it.localizedMessage ?: "Could not save preferences" }
         }
+    }
+
+    fun updateMasterKey(currentAccount: UserAccount, currentProfile: DiscoveryProfile) {
+        val updated = currentAccount.copy(masterKeyUpdatedLabel = "Updated just now")
+        updateAccountAndProfile(updated, currentProfile, "Master key updated & encrypted")
+    }
+
+    fun submitConciergeRequest(subject: String) {
+        val clean = subject.trim().ifBlank { "General sanctuary inquiry" }
+        _bannerMessage.value = "Concierge ticket received: \"$clean\". Dedicated team will reply shortly."
+    }
+
+    fun showBanner(message: String) {
+        _bannerMessage.value = message
     }
 
     fun passCandidate(targetUid: String, currentPassed: List<String>) {
         if (isLocalSession) {
-            _localAccount.update { current ->
-                val updated = (currentPassed + targetUid).distinct()
-                current?.copy(passedUids = updated)
-            }
+            _localAccount.update { it?.copy(passedUids = (currentPassed + targetUid).distinct()) }
             return
         }
-        viewModelScope.launch {
-            repository.passProfile(targetUid, currentPassed)
-        }
+        viewModelScope.launch { repository.passProfile(targetUid, currentPassed) }
     }
 
     fun connectWithIntention(
         myProfile: DiscoveryProfile,
         targetProfile: DiscoveryProfile,
         note: String,
-        incomingLike: ConnectionLike?
+        interactionType: String = "prompt_reply",
+        promptQuestion: String = targetProfile.promptQuestion,
+        targetPhotoCaption: String = "",
+        incomingLike: ConnectionLike? = null
     ) {
         if (isLocalSession) {
+            if (incomingLike != null) {
+                respondToIncomingLike(incomingLike, accept = true, myProfile = myProfile)
+                return
+            }
             val newLike = ConnectionLike(
-                id = "${currentUserId}_${targetProfile.userId}",
+                id = "${currentUserId}_${targetProfile.userId}_${System.currentTimeMillis()}",
                 fromUid = currentUserId,
                 toUid = targetProfile.userId,
                 participantUids = listOf(currentUserId, targetProfile.userId),
                 fromDisplayName = myProfile.displayName,
                 fromAge = myProfile.age,
                 fromCity = myProfile.cityName,
+                fromFaithSummary = myProfile.faithHierarchyLabel(),
+                fromVerified = myProfile.idVerified || myProfile.phoneVerified,
                 fromPhotoUrl = myProfile.photoUrl,
                 toDisplayName = targetProfile.displayName,
                 toPhotoUrl = targetProfile.photoUrl,
+                interactionType = interactionType,
                 note = note,
-                promptQuestion = targetProfile.promptQuestion,
-                status = "pending"
+                promptQuestion = promptQuestion,
+                targetPhotoCaption = targetPhotoCaption,
+                status = "pending",
+                createdAt = Timestamp(Date())
             )
-            _localLikes.update { it + newLike }
-            _bannerMessage.value = "Thoughtful invitation sent to ${targetProfile.displayName}"
+            _localLikes.update { listOf(newLike) + it }
+            _bannerMessage.value = "Thoughtful note sent to ${targetProfile.displayName}"
             return
         }
         viewModelScope.launch {
             val res = repository.sendLike(myProfile, targetProfile, note, incomingLike)
             res.onSuccess { matched ->
-                _bannerMessage.value = if (matched) {
-                    "Mutual connection with ${targetProfile.displayName}! Open Matches to chat."
-                } else {
-                    "Thoughtful invitation sent to ${targetProfile.displayName}"
-                }
-            }.onFailure { err ->
-                _bannerMessage.value = err.localizedMessage ?: "Could not send connection"
-            }
+                _bannerMessage.value = if (matched) "Mutual connection with ${targetProfile.displayName}!" else "Thoughtful invitation sent"
+            }.onFailure { _bannerMessage.value = it.localizedMessage ?: "Could not send connection" }
         }
     }
 
     fun respondToIncomingLike(like: ConnectionLike, accept: Boolean, myProfile: DiscoveryProfile) {
         if (isLocalSession) {
             _localLikes.update { likes ->
-                likes.map { item ->
-                    if (item.id == like.id) item.copy(status = if (accept) "accepted" else "passed") else item
+                likes.map { if (it.id == like.id) it.copy(status = if (accept) "accepted" else "passed") else it }
+            }
+            if (accept) {
+                val matchId = "demo_match_${like.fromUid}_${myProfile.userId}"
+                val now = Timestamp(Date())
+                val newMatch = MatchThread(
+                    id = matchId,
+                    participantUids = listOf(myProfile.userId, like.fromUid),
+                    createdByUid = myProfile.userId,
+                    userAId = myProfile.userId,
+                    userAName = myProfile.displayName,
+                    userAPhoto = myProfile.photoUrl,
+                    userBId = like.fromUid,
+                    userBName = like.fromDisplayName,
+                    userBPhoto = like.fromPhotoUrl,
+                    icebreakerPrompt = like.promptQuestion.ifBlank { like.targetPhotoCaption },
+                    icebreakerNote = like.note,
+                    lastMessage = like.note.ifBlank { "You connected with intention!" },
+                    lastSenderUid = like.fromUid,
+                    lastMessageAt = now,
+                    createdAt = now
+                )
+                _localMatches.update { listOf(newMatch) + it }
+                if (like.note.isNotBlank()) {
+                    _localMessagesByMatch.update { cur ->
+                        cur + (matchId to listOf(
+                            ChatMessage(
+                                id = "msg_${System.currentTimeMillis()}",
+                                senderUid = like.fromUid,
+                                participantUids = newMatch.participantUids,
+                                text = like.note,
+                                messageType = "prompt_reply",
+                                createdAt = now
+                            )
+                        ))
+                    }
                 }
             }
             _bannerMessage.value = if (accept) "Connected with ${like.fromDisplayName}" else "Passed thoughtfully"
             return
         }
         viewModelScope.launch {
-            val res = repository.respondToLike(like, accept, myProfile)
-            res.onSuccess {
-                _bannerMessage.value = if (accept) {
-                    "Connected with ${like.fromDisplayName}"
-                } else {
-                    "Passed thoughtfully"
-                }
-            }.onFailure { err ->
-                _bannerMessage.value = err.localizedMessage ?: "Action failed"
+            repository.respondToLike(like, accept, myProfile)
+                .onSuccess { _bannerMessage.value = if (accept) "Connected with ${like.fromDisplayName}" else "Passed thoughtfully" }
+                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Action failed" }
+        }
+    }
+
+    fun sendChatMessage(
+        match: MatchThread,
+        text: String,
+        messageType: String = "text",
+        audioDurationSeconds: Int = 0,
+        onSent: () -> Unit = {}
+    ) {
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) return
+        if (isLocalSession || match.id.startsWith("demo_")) {
+            val now = Timestamp(Date())
+            val waveform = if (messageType == "voice_note") listOf(0.35f, 0.7f, 0.9f, 0.5f, 0.8f, 0.6f, 0.75f, 0.4f, 0.65f, 0.5f) else emptyList()
+            val msg = ChatMessage(
+                id = "msg_${System.currentTimeMillis()}",
+                senderUid = currentUserId,
+                participantUids = match.participantUids,
+                text = cleanText,
+                messageType = messageType,
+                audioDurationSeconds = audioDurationSeconds,
+                audioWaveform = waveform,
+                createdAt = now
+            )
+            _localMessagesByMatch.update { cur -> cur + (match.id to (cur[match.id].orEmpty() + msg)) }
+            _localMatches.update { list ->
+                list.map { if (it.id == match.id) it.copy(lastMessage = cleanText, lastSenderUid = currentUserId, lastMessageAt = now) else it }
+            }
+            onSent()
+            simulatePartnerFollowUp(match, cleanText, messageType)
+            return
+        }
+        viewModelScope.launch {
+            repository.sendMessage(match, cleanText, messageType)
+                .onSuccess { onSent() }
+                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Failed to send message" }
+        }
+    }
+
+    private fun simulatePartnerFollowUp(match: MatchThread, userText: String, messageType: String) {
+        if (match.closedWithKindness) return
+        viewModelScope.launch {
+            delay(850L)
+            val partnerUid = match.partnerUid(currentUserId)
+            val partnerName = match.partnerName(currentUserId)
+            val replyText = when (messageType) {
+                "voice_note" -> "Just listened to your voice note — your warmth came right through! Let's talk soon."
+                "call_invite" -> "I'd love a mindful 15-minute call this week. Let's pick an evening."
+                else -> OrynDemoSeedData.generateSimulatedPartnerReply(partnerName, userText)
+            }
+            val now = Timestamp(Date())
+            val replyMsg = ChatMessage(
+                id = "reply_${System.currentTimeMillis()}",
+                senderUid = partnerUid,
+                participantUids = match.participantUids,
+                text = replyText,
+                messageType = "text",
+                createdAt = now
+            )
+            _localMessagesByMatch.update { cur -> cur + (match.id to (cur[match.id].orEmpty() + replyMsg)) }
+            _localMatches.update { list ->
+                list.map { if (it.id == match.id) it.copy(lastMessage = replyText, lastSenderUid = partnerUid, lastMessageAt = now) else it }
             }
         }
     }
 
-    fun sendChatMessage(match: MatchThread, text: String, onSent: () -> Unit = {}) {
-        if (isLocalSession) {
-            val cleanText = text.trim()
-            if (cleanText.isNotEmpty()) {
-                val msg = ChatMessage(
-                    id = "msg_${System.currentTimeMillis()}",
-                    senderUid = currentUserId,
-                    participantUids = match.participantUids,
-                    text = cleanText,
-                    messageType = "text"
-                )
-                _localMessagesByMatch.update { current ->
-                    val existing = current[match.id].orEmpty()
-                    current + (match.id to (existing + msg))
-                }
-                onSent()
-            }
-            return
+    fun makeChessMove(match: MatchThread, from: BoardSquare, to: BoardSquare) {
+        val currentState = _chessByMatch.value[match.id] ?: ChessGameState()
+        val myName = (_localProfile.value?.displayName ?: "You")
+        val updated = OrynChessEngine.applyMove(currentState, from, to, myName) ?: return
+        _chessByMatch.update { it + (match.id to updated) }
+        _localMatches.update { list ->
+            list.map { if (it.id == match.id) it.copy(activeGameType = "chess", activeGameStatus = "in_progress") else it }
         }
         viewModelScope.launch {
-            val res = repository.sendMessage(match, text)
-            res.onSuccess { onSent() }
-                .onFailure { err ->
-                    _bannerMessage.value = err.localizedMessage ?: "Failed to send message"
-                }
+            delay(650L)
+            val latest = _chessByMatch.value[match.id] ?: return@launch
+            val replyMove = OrynChessEngine.pickSimulatedPartnerMove(latest) ?: return@launch
+            val afterPartner = OrynChessEngine.applyMove(
+                latest,
+                replyMove.first,
+                replyMove.second,
+                match.partnerName(currentUserId)
+            ) ?: return@launch
+            _chessByMatch.update { it + (match.id to afterPartner) }
         }
+    }
+
+    fun resetChessMatch(matchId: String) {
+        _chessByMatch.update { it + (matchId to ChessGameState(fen = ChessGameState.INITIAL_FEN, moveHistory = emptyList(), statusLabel = "Fresh board • White's move", lastMoveSquares = null)) }
+    }
+
+    fun answerValuesQuiz(matchId: String, questionId: String, optionIndex: Int) {
+        _quizAnswersByMatch.update { current ->
+            val mapForMatch = current[matchId].orEmpty() + (questionId to optionIndex)
+            current + (matchId to mapForMatch)
+        }
+    }
+
+    fun closeMatchWithKindness(match: MatchThread, reasonText: String) {
+        val now = Timestamp(Date())
+        val closureMsg = ChatMessage(
+            id = "close_${System.currentTimeMillis()}",
+            senderUid = currentUserId,
+            participantUids = match.participantUids,
+            text = reasonText,
+            messageType = "kind_closure",
+            createdAt = now
+        )
+        _localMessagesByMatch.update { cur -> cur + (match.id to (cur[match.id].orEmpty() + closureMsg)) }
+        _localMatches.update { list ->
+            list.map {
+                if (it.id == match.id) it.copy(
+                    closedWithKindness = true,
+                    closureReason = reasonText,
+                    lastMessage = "Closed with kindness",
+                    lastMessageAt = now
+                ) else it
+            }
+        }
+        _bannerMessage.value = "Sent respectful Kind Closure to ${match.partnerName(currentUserId)}"
     }
 }

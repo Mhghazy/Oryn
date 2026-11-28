@@ -8,6 +8,7 @@ import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.MatchThread
 import com.example.domain.model.SignUpDraft
 import com.example.domain.model.UserAccount
+import com.example.domain.model.defaultInterestedInForGender
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -179,6 +180,7 @@ class OrynRepository(
                     displayName = resolvedName.take(60),
                     age = resolvedAge,
                     gender = resolvedGender,
+                    interestedIn = defaultInterestedInForGender(resolvedGender),
                     faith = "Muslim",
                     cityName = resolvedCity,
                     neighborhoodName = defaultNeighborhood,

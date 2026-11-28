@@ -4,14 +4,17 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -31,6 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,10 +67,13 @@ import com.example.data.MapboxLocationRepository
 import com.example.data.OrynRepository
 import com.example.data.PhoneVerificationHelper
 import com.example.data.authStateFlow
+import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.SignUpDraft
 import com.example.domain.model.UiState
 import com.example.domain.model.UserAccount
+import com.example.ui.screens.AccountRecoveryScreen
+import com.example.ui.screens.AppSettingsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.LikesScreen
@@ -72,11 +81,11 @@ import com.example.ui.screens.MatchesAndChatScreen
 import com.example.ui.screens.OnboardingFlowScreen
 import com.example.ui.screens.ProfileSettingsScreen
 import com.example.ui.screens.SignUpScreen
+import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynEspresso
 import com.example.ui.theme.OrynLinen
-import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynTheme
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.OrynViewModel
@@ -90,6 +99,13 @@ object OrynRoutes {
     const val LIKES = "likes"
     const val MATCHES = "matches"
     const val PROFILE = "profile"
+    const val SETTINGS = "settings"
+}
+
+private enum class UnauthenticatedPage {
+    WELCOME,
+    SIGN_IN,
+    SIGN_UP
 }
 
 private data class OrynNavTab(
@@ -119,64 +135,91 @@ class MainActivity : ComponentActivity() {
 fun OrynAppRoot(auth: FirebaseAuth = Firebase.auth) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
-    var showSignUpPage by remember { mutableStateOf(false) }
+    var unauthPage by remember { mutableStateOf(UnauthenticatedPage.WELCOME) }
+    var showRecoveryScreen by remember { mutableStateOf(false) }
     var pendingSignUpDraft by remember { mutableStateOf<SignUpDraft?>(null) }
     var activeEmailSessionDraft by remember { mutableStateOf<SignUpDraft?>(null) }
+    var selectedDemoPersona by remember { mutableStateOf<DemoPersona?>(null) }
 
     LaunchedEffect(user?.uid) {
         if (user != null) {
-            showSignUpPage = false
+            unauthPage = UnauthenticatedPage.WELCOME
+            showRecoveryScreen = false
             activeEmailSessionDraft = null
+            selectedDemoPersona = null
         } else {
             pendingSignUpDraft = null
         }
     }
 
-    if (user == null && activeEmailSessionDraft == null) {
-        if (showSignUpPage) {
-            SignUpScreen(
-                onNavigateBackToSignIn = { showSignUpPage = false },
-                onPrepareSignUpDraft = { draft -> pendingSignUpDraft = draft },
-                onEmailSignUpSuccess = { draft ->
-                    activeEmailSessionDraft = draft
-                    showSignUpPage = false
-                },
-                onAuthSuccess = { showSignUpPage = false }
-            )
-        } else {
-            AuthScreen(
-                onAuthSuccess = {},
-                onNavigateToSignUp = { showSignUpPage = true },
-                onEmailContinue = { email ->
-                    val nameFromEmail = email.substringBefore("@")
-                        .replace(Regex("[^A-Za-z ]"), " ")
-                        .trim()
-                        .split(" ")
-                        .firstOrNull()
-                        ?.replaceFirstChar(Char::uppercase)
-                        ?.ifBlank { "Oryn Member" }
-                        ?: "Oryn Member"
-                    activeEmailSessionDraft = SignUpDraft(
-                        displayName = nameFromEmail,
-                        email = email,
-                        isVirtualEmailAlias = true,
-                        acceptedPledge = true
-                    )
-                    showSignUpPage = false
-                },
-                onPhoneContinue = { verifiedPhone ->
-                    activeEmailSessionDraft = SignUpDraft(
-                        displayName = "Oryn Member",
-                        phoneNumber = verifiedPhone,
-                        acceptedPledge = true
-                    )
-                    showSignUpPage = false
-                }
-            )
+    if (showRecoveryScreen) {
+        BackHandler { showRecoveryScreen = false }
+        AccountRecoveryScreen(
+            onBackToSignIn = { showRecoveryScreen = false },
+            onRecoveredComplete = { showRecoveryScreen = false }
+        )
+        return
+    }
+
+    if (user == null && activeEmailSessionDraft == null && selectedDemoPersona == null) {
+        when (unauthPage) {
+            UnauthenticatedPage.WELCOME -> {
+                WelcomeScreen(
+                    onCreateAccount = { unauthPage = UnauthenticatedPage.SIGN_UP },
+                    onSignIn = { unauthPage = UnauthenticatedPage.SIGN_IN },
+                    onEnterInteractiveDemo = { persona -> selectedDemoPersona = persona }
+                )
+            }
+
+            UnauthenticatedPage.SIGN_UP -> {
+                SignUpScreen(
+                    onNavigateBackToSignIn = { unauthPage = UnauthenticatedPage.WELCOME },
+                    onPrepareSignUpDraft = { draft -> pendingSignUpDraft = draft },
+                    onEmailSignUpSuccess = { draft ->
+                        activeEmailSessionDraft = draft
+                        unauthPage = UnauthenticatedPage.WELCOME
+                    },
+                    onAuthSuccess = { unauthPage = UnauthenticatedPage.WELCOME }
+                )
+            }
+
+            UnauthenticatedPage.SIGN_IN -> {
+                AuthScreen(
+                    onBackToWelcome = { unauthPage = UnauthenticatedPage.WELCOME },
+                    onAuthSuccess = {},
+                    onEnterInteractiveDemo = { persona -> selectedDemoPersona = persona },
+                    onNavigateToSignUp = { unauthPage = UnauthenticatedPage.SIGN_UP },
+                    onNavigateToRecovery = { showRecoveryScreen = true },
+                    onEmailContinue = { email ->
+                        val nameFromEmail = email.substringBefore("@")
+                            .replace(Regex("[^A-Za-z ]"), " ")
+                            .trim()
+                            .split(" ")
+                            .firstOrNull()
+                            ?.replaceFirstChar(Char::uppercase)
+                            ?.ifBlank { "Oryn Member" }
+                            ?: "Oryn Member"
+                        activeEmailSessionDraft = SignUpDraft(
+                            displayName = nameFromEmail,
+                            email = email,
+                            isVirtualEmailAlias = true,
+                            acceptedPledge = true
+                        )
+                    },
+                    onPhoneContinue = { verifiedPhone ->
+                        activeEmailSessionDraft = SignUpDraft(
+                            displayName = "Oryn Member",
+                            phoneNumber = verifiedPhone,
+                            acceptedPledge = true
+                        )
+                    }
+                )
+            }
         }
     } else {
-        val isLocalEmailSession = user == null
-        val resolvedUid = user?.uid ?: run {
+        val isLocalSession = user == null
+        val resolvedPersona = selectedDemoPersona
+        val resolvedUid = user?.uid ?: resolvedPersona?.userId ?: run {
             val keySeed = activeEmailSessionDraft?.email?.takeIf { it.isNotBlank() }
                 ?: activeEmailSessionDraft?.phoneNumber?.takeIf { it.isNotBlank() }
                 ?: "member"
@@ -185,19 +228,22 @@ fun OrynAppRoot(auth: FirebaseAuth = Firebase.auth) {
         val resolvedEmail = user?.email.orEmpty().ifBlank { activeEmailSessionDraft?.email.orEmpty() }
         val resolvedName = user?.displayName.orEmpty().ifBlank { activeEmailSessionDraft?.displayName.orEmpty() }
         val resolvedPhone = user?.phoneNumber.orEmpty().ifBlank { activeEmailSessionDraft?.phoneNumber.orEmpty() }
-        val resolvedDraft = if (isLocalEmailSession) activeEmailSessionDraft else pendingSignUpDraft
+        val resolvedDraft = if (isLocalSession) activeEmailSessionDraft else pendingSignUpDraft
 
-        key(resolvedUid, isLocalEmailSession) {
+        key(resolvedUid, isLocalSession, resolvedPersona) {
             AuthenticatedOrynShell(
-                currentUserId = resolvedUid,
+                initialUserId = resolvedUid,
                 userEmail = resolvedEmail,
                 initialDisplayName = resolvedName,
                 userPhone = resolvedPhone,
                 signUpDraft = resolvedDraft,
-                isLocalSession = isLocalEmailSession,
+                isLocalSession = isLocalSession,
+                initialDemoPersona = resolvedPersona,
+                onOpenAccountRecovery = { showRecoveryScreen = true },
                 onSignOutLocal = {
                     activeEmailSessionDraft = null
-                    showSignUpPage = false
+                    selectedDemoPersona = null
+                    unauthPage = UnauthenticatedPage.WELCOME
                 }
             )
         }
@@ -206,16 +252,18 @@ fun OrynAppRoot(auth: FirebaseAuth = Firebase.auth) {
 
 @Composable
 private fun AuthenticatedOrynShell(
-    currentUserId: String,
+    initialUserId: String,
     userEmail: String,
     initialDisplayName: String,
     userPhone: String,
     signUpDraft: SignUpDraft?,
     isLocalSession: Boolean = false,
+    initialDemoPersona: DemoPersona? = null,
+    onOpenAccountRecovery: () -> Unit = {},
     onSignOutLocal: () -> Unit = {}
 ) {
     val viewModel: OrynViewModel = viewModel(
-        key = "${currentUserId}_$isLocalSession",
+        key = "${initialUserId}_${isLocalSession}_${initialDemoPersona?.name}",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
@@ -227,12 +275,13 @@ private fun AuthenticatedOrynShell(
                     repository = OrynRepository(db),
                     mapboxRepository = MapboxLocationRepository(),
                     phoneHelper = PhoneVerificationHelper(),
-                    currentUserId = currentUserId,
+                    initialUserId = initialUserId,
                     userEmail = userEmail,
                     initialDisplayName = initialDisplayName,
                     userPhone = userPhone,
                     signUpDraft = signUpDraft,
-                    isLocalSession = isLocalSession
+                    isLocalSession = isLocalSession,
+                    initialDemoPersona = initialDemoPersona
                 )
             }
         }
@@ -266,9 +315,9 @@ private fun AuthenticatedOrynShell(
 
         else -> {
             val account = (accountState as? UiState.Success)?.data
-                ?: UserAccount(userId = currentUserId, email = userEmail)
+                ?: UserAccount(userId = viewModel.currentUserId, email = userEmail)
             val profile = (myProfileState as? UiState.Success)?.data
-                ?: DiscoveryProfile(userId = currentUserId, displayName = initialDisplayName)
+                ?: DiscoveryProfile(userId = viewModel.currentUserId, displayName = initialDisplayName)
 
             if (!account.onboardingComplete) {
                 OnboardingFlowScreen(
@@ -282,132 +331,147 @@ private fun AuthenticatedOrynShell(
                 val currentRoute = backStackEntry?.destination?.route
 
                 val tabs = listOf(
-                    OrynNavTab(
-                        OrynRoutes.DISCOVER,
-                        "Discover",
-                        Icons.Filled.Explore,
-                        Icons.Outlined.Explore,
-                        "tab_discover"
-                    ),
-                    OrynNavTab(
-                        OrynRoutes.LIKES,
-                        "Likes",
-                        Icons.Filled.Favorite,
-                        Icons.Outlined.FavoriteBorder,
-                        "tab_likes"
-                    ),
-                    OrynNavTab(
-                        OrynRoutes.MATCHES,
-                        "Matches",
-                        Icons.Filled.ChatBubble,
-                        Icons.Outlined.ChatBubbleOutline,
-                        "tab_matches"
-                    ),
-                    OrynNavTab(
-                        OrynRoutes.PROFILE,
-                        "Profile",
-                        Icons.Filled.Person,
-                        Icons.Outlined.Person,
-                        "tab_profile"
-                    )
+                    OrynNavTab(OrynRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore, "tab_discover"),
+                    OrynNavTab(OrynRoutes.LIKES, "Likes", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "tab_likes"),
+                    OrynNavTab(OrynRoutes.MATCHES, "Matches", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_matches"),
+                    OrynNavTab(OrynRoutes.PROFILE, "Profile", Icons.Filled.Person, Icons.Outlined.Person, "tab_profile")
                 )
 
-                val showBottomBar = !(currentRoute == OrynRoutes.MATCHES && activeMatchId != null)
+                val showNavChrome = !(currentRoute == OrynRoutes.MATCHES && activeMatchId != null) &&
+                    currentRoute != OrynRoutes.SETTINGS
 
-                Scaffold(
-                    containerColor = OrynCream,
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
-                        if (showBottomBar) {
-                            NavigationBar(
-                                containerColor = OrynAlabaster,
-                                tonalElevation = 0.dp,
-                                windowInsets = WindowInsets.navigationBars
-                            ) {
-                                tabs.forEach { tab ->
-                                    val selected = currentRoute == tab.route
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = {
-                                            navController.navigate(tab.route) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
-                                                    saveState = true
-                                                }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = tab.label,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = OrynEspresso,
-                                            selectedTextColor = OrynEspresso,
-                                            indicatorColor = OrynLinen,
-                                            unselectedIconColor = OrynUmber,
-                                            unselectedTextColor = OrynUmber
-                                        ),
-                                        modifier = Modifier.testTag(tab.testTag)
-                                    )
+                fun navigateTab(route: String) {
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val useRail = maxWidth >= 700.dp
+
+                    Scaffold(
+                        containerColor = OrynCream,
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                        bottomBar = {
+                            if (showNavChrome && !useRail) {
+                                NavigationBar(
+                                    containerColor = OrynAlabaster,
+                                    tonalElevation = 0.dp,
+                                    windowInsets = WindowInsets.navigationBars
+                                ) {
+                                    tabs.forEach { tab ->
+                                        val selected = currentRoute == tab.route
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { navigateTab(tab.route) },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            },
+                                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = OrynEspresso,
+                                                selectedTextColor = OrynEspresso,
+                                                indicatorColor = OrynLinen,
+                                                unselectedIconColor = OrynUmber,
+                                                unselectedTextColor = OrynUmber
+                                            ),
+                                            modifier = Modifier.testTag(tab.testTag)
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Column(
+                    ) { innerPadding ->
+                        Row(
                             modifier = Modifier
-                                .widthIn(max = 600.dp)
                                 .fillMaxSize()
+                                .padding(innerPadding)
                         ) {
-                            NavHost(
-                                navController = navController,
-                                startDestination = OrynRoutes.DISCOVER,
-                                modifier = Modifier.fillMaxSize()
+                            if (showNavChrome && useRail) {
+                                NavigationRail(
+                                    containerColor = OrynAlabaster,
+                                    modifier = Modifier.fillMaxHeight()
+                                ) {
+                                    tabs.forEach { tab ->
+                                        val selected = currentRoute == tab.route
+                                        NavigationRailItem(
+                                            selected = selected,
+                                            onClick = { navigateTab(tab.route) },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            },
+                                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = OrynEspresso,
+                                                selectedTextColor = OrynEspresso,
+                                                indicatorColor = OrynLinen,
+                                                unselectedIconColor = OrynUmber,
+                                                unselectedTextColor = OrynUmber
+                                            ),
+                                            modifier = Modifier.testTag(tab.testTag)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                contentAlignment = Alignment.TopCenter
                             ) {
-                                composable(OrynRoutes.DISCOVER) {
-                                    DiscoverScreen(
-                                        viewModel = viewModel,
-                                        onOpenPreferences = {
-                                            navController.navigate(OrynRoutes.PROFILE) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
-                                                    saveState = true
-                                                }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = 620.dp)
+                                        .fillMaxSize()
+                                ) {
+                                    NavHost(
+                                        navController = navController,
+                                        startDestination = OrynRoutes.DISCOVER,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        composable(OrynRoutes.DISCOVER) {
+                                            DiscoverScreen(
+                                                viewModel = viewModel,
+                                                onOpenPreferences = { navigateTab(OrynRoutes.PROFILE) }
+                                            )
                                         }
-                                    )
-                                }
-                                composable(OrynRoutes.LIKES) {
-                                    LikesScreen(viewModel = viewModel)
-                                }
-                                composable(OrynRoutes.MATCHES) {
-                                    MatchesAndChatScreen(viewModel = viewModel)
-                                }
-                                composable(OrynRoutes.PROFILE) {
-                                    ProfileSettingsScreen(
-                                        viewModel = viewModel,
-                                        account = account,
-                                        profile = profile,
-                                        isLocalSession = isLocalSession,
-                                        onSignOutLocal = onSignOutLocal
-                                    )
+                                        composable(OrynRoutes.LIKES) {
+                                            LikesScreen(viewModel = viewModel)
+                                        }
+                                        composable(OrynRoutes.MATCHES) {
+                                            MatchesAndChatScreen(viewModel = viewModel)
+                                        }
+                                        composable(OrynRoutes.PROFILE) {
+                                            ProfileSettingsScreen(
+                                                viewModel = viewModel,
+                                                account = account,
+                                                profile = profile,
+                                                isLocalSession = isLocalSession,
+                                                onOpenAppSettings = { navController.navigate(OrynRoutes.SETTINGS) },
+                                                onOpenAccountRecovery = onOpenAccountRecovery,
+                                                onSignOutLocal = onSignOutLocal
+                                            )
+                                        }
+                                        composable(OrynRoutes.SETTINGS) {
+                                            AppSettingsScreen(
+                                                viewModel = viewModel,
+                                                account = account,
+                                                profile = profile,
+                                                isLocalSession = isLocalSession,
+                                                onBack = { navController.popBackStack() },
+                                                onOpenAccountRecovery = onOpenAccountRecovery,
+                                                onSignOutLocal = onSignOutLocal
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

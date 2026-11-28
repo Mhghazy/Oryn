@@ -13,37 +13,38 @@ private val OrynColorScheme = lightColorScheme(
     primaryContainer = OrynLinen,
     onPrimaryContainer = OrynEspressoDark,
     secondary = OrynTerracotta,
-    onSecondary = OrynAlabaster,
+    onSecondary = OrynCream,
     secondaryContainer = OrynTerracottaSoft,
     onSecondaryContainer = OrynEspressoDark,
     tertiary = OrynSage,
-    onTertiary = OrynAlabaster,
+    onTertiary = OrynCream,
     tertiaryContainer = OrynSageSoft,
     onTertiaryContainer = OrynEspressoDark,
     background = OrynCream,
-    onBackground = OrynEspresso,
+    onBackground = OrynInk,
     surface = OrynAlabaster,
-    onSurface = OrynEspresso,
+    onSurface = OrynInk,
     surfaceVariant = OrynLinen,
     onSurfaceVariant = OrynUmber,
-    surfaceContainerLowest = OrynAlabaster,
-    surfaceContainerLow = OrynCream,
+    surfaceContainerLowest = OrynSurfacePure,
+    surfaceContainerLow = OrynAlabaster,
     surfaceContainer = OrynLinen,
     surfaceContainerHigh = OrynSand,
     outline = OrynOutlineStrong,
     outlineVariant = OrynOutline,
     error = OrynCrimson,
-    onError = OrynAlabaster,
+    onError = OrynCream,
     errorContainer = OrynCrimsonSoft,
     onErrorContainer = OrynCrimson
 )
 
+// Standardized 16dp geometry per PRD alongside crisp small/large shapes
 val OrynShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable

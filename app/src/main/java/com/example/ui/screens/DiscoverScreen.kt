@@ -1,22 +1,33 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,8 +35,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,39 +55,69 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.domain.CompatibilityEvaluation
+import com.example.domain.OrynCompatibilityEngine
 import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.PhotoStorySlot
 import com.example.domain.model.UiState
 import com.example.ui.components.OrynEditorialCard
 import com.example.ui.components.OrynOutlinedButton
 import com.example.ui.components.OrynPrimaryButton
 import com.example.ui.components.OrynTagPill
 import com.example.ui.components.OrynVerifiedBadge
+import com.example.ui.components.resolveOrynImageModel
 import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynCrimson
 import com.example.ui.theme.OrynEspresso
+import com.example.ui.theme.OrynInk
 import com.example.ui.theme.OrynLinen
 import com.example.ui.theme.OrynMutedTaupe
 import com.example.ui.theme.OrynOutline
+import com.example.ui.theme.OrynSage
+import com.example.ui.theme.OrynSageSoft
+import com.example.ui.theme.OrynSand
 import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.DiscoverFeedBundle
 import com.example.ui.viewmodel.OrynViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private data class NoteReplyContext(
+    val target: DiscoveryProfile,
+    val interactionType: String,
+    val promptQuestion: String = "",
+    val photoCaption: String = ""
+)
 
 @Composable
 fun DiscoverScreen(
@@ -77,7 +125,7 @@ fun DiscoverScreen(
     onOpenPreferences: () -> Unit
 ) {
     val state by viewModel.discoverBundleState.collectAsStateWithLifecycle()
-    var showNoteDialogFor by remember { mutableStateOf<DiscoveryProfile?>(null) }
+    var replyContext by remember { mutableStateOf<NoteReplyContext?>(null) }
     var noteDraft by remember { mutableStateOf("") }
 
     Column(
@@ -85,7 +133,6 @@ fun DiscoverScreen(
             .fillMaxSize()
             .background(OrynCream)
     ) {
-        // Editorial Top Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -100,7 +147,7 @@ fun DiscoverScreen(
                     color = OrynEspresso
                 )
                 Text(
-                    text = "DAILY DISCOVER • INTENTIONAL PROFILES",
+                    text = "SUGGESTED INTRODUCTIONS • PURPOSEFUL PACE",
                     style = MaterialTheme.typography.labelSmall,
                     color = OrynTerracotta
                 )
@@ -109,12 +156,12 @@ fun DiscoverScreen(
                 onClick = onOpenPreferences,
                 modifier = Modifier
                     .testTag("discover_preferences_button")
-                    .background(OrynLinen, RoundedCornerShape(14.dp))
-                    .border(1.dp, OrynOutline, RoundedCornerShape(14.dp))
+                    .background(OrynLinen, RoundedCornerShape(16.dp))
+                    .border(1.dp, OrynOutline, RoundedCornerShape(16.dp))
             ) {
                 Icon(
                     imageVector = Icons.Filled.Tune,
-                    contentDescription = "Discovery and Mapbox radius filters",
+                    contentDescription = "Discovery and Privacy Halo filters",
                     tint = OrynEspresso
                 )
             }
@@ -140,7 +187,7 @@ fun DiscoverScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Unable to load profiles",
+                                text = "Unable to load introductions",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = OrynCrimson
                             )
@@ -187,14 +234,14 @@ fun DiscoverScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "No new discoverable members match your ${bundle.account.maxDistanceKm} km ${bundle.account.reachMode} zone right now. Expand your Mapbox radius or switch to Worldwide.",
+                                    text = "No additional suggested introductions match your ${bundle.account.maxDistanceKm} km ${bundle.account.reachMode} scope right now. Expand your Privacy Halo or switch to Worldwide.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = OrynUmber,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(18.dp))
                                 OrynPrimaryButton(
-                                    text = "Adjust Mapbox Zone & Filters",
+                                    text = "Adjust Discovery & Geographic Reach",
                                     onClick = onOpenPreferences,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -207,6 +254,9 @@ fun DiscoverScreen(
                         bundle.account.longitude
                     )
                     val incomingLike = bundle.incomingLikesByUid[candidate.userId]
+                    val evaluation = remember(candidate.userId, bundle.myProfile, bundle.account) {
+                        OrynCompatibilityEngine.evaluate(bundle.account, bundle.myProfile, candidate)
+                    }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         Column(
@@ -218,12 +268,28 @@ fun DiscoverScreen(
                             DiscoveryProfileCard(
                                 profile = candidate,
                                 distanceKm = distanceKm,
-                                likedYouFirst = incomingLike != null
+                                evaluation = evaluation,
+                                likedYouFirst = incomingLike != null,
+                                onReplyToPrompt = { question ->
+                                    noteDraft = ""
+                                    replyContext = NoteReplyContext(
+                                        target = candidate,
+                                        interactionType = "prompt_reply",
+                                        promptQuestion = question
+                                    )
+                                },
+                                onCommentOnPhoto = { caption ->
+                                    noteDraft = ""
+                                    replyContext = NoteReplyContext(
+                                        target = candidate,
+                                        interactionType = "photo_comment",
+                                        photoCaption = caption
+                                    )
+                                }
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                         }
 
-                        // Sticky Intentional Action Bar
                         Surface(
                             color = OrynCream,
                             border = BorderStroke(1.dp, OrynOutline),
@@ -245,11 +311,11 @@ fun DiscoverScreen(
                                         )
                                     },
                                     modifier = Modifier
-                                        .weight(0.38f)
+                                        .weight(0.36f)
                                         .testTag("discover_pass_button")
                                 )
                                 OrynPrimaryButton(
-                                    text = if (incomingLike != null) "Accept Match" else "Connect with Intention",
+                                    text = if (incomingLike != null) "Accept & Connect" else "Connect with Intention",
                                     leadingIcon = Icons.Filled.Favorite,
                                     containerColor = OrynEspresso,
                                     onClick = {
@@ -262,11 +328,15 @@ fun DiscoverScreen(
                                             )
                                         } else {
                                             noteDraft = ""
-                                            showNoteDialogFor = candidate
+                                            replyContext = NoteReplyContext(
+                                                target = candidate,
+                                                interactionType = "card_like",
+                                                promptQuestion = candidate.promptQuestion
+                                            )
                                         }
                                     },
                                     modifier = Modifier
-                                        .weight(0.62f)
+                                        .weight(0.64f)
                                         .testTag("discover_connect_button")
                                 )
                             }
@@ -277,31 +347,42 @@ fun DiscoverScreen(
         }
     }
 
-    val targetForDialog = showNoteDialogFor
+    val activeCtx = replyContext
     val successData = (state as? UiState.Success)?.data
-    if (targetForDialog != null && successData != null) {
+    if (activeCtx != null && successData != null) {
         AlertDialog(
-            onDismissRequest = { showNoteDialogFor = null },
+            onDismissRequest = { replyContext = null },
             containerColor = OrynCream,
             title = {
                 Text(
-                    text = "Connect with ${targetForDialog.displayName}",
+                    text = when (activeCtx.interactionType) {
+                        "photo_comment" -> "Comment on ${activeCtx.target.displayName}'s Photo"
+                        "prompt_reply" -> "Reply to ${activeCtx.target.displayName}"
+                        else -> "Connect with ${activeCtx.target.displayName}"
+                    },
                     style = MaterialTheme.typography.headlineSmall,
                     color = OrynEspresso
                 )
             },
             text = {
                 Column {
-                    if (targetForDialog.promptQuestion.isNotBlank()) {
+                    if (activeCtx.promptQuestion.isNotBlank()) {
                         Text(
-                            text = targetForDialog.promptQuestion,
+                            text = activeCtx.promptQuestion,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynTerracotta
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    } else if (activeCtx.photoCaption.isNotBlank()) {
+                        Text(
+                            text = "Photo: \"${activeCtx.photoCaption}\"",
                             style = MaterialTheme.typography.labelSmall,
                             color = OrynTerracotta
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                     }
                     Text(
-                        text = "Add a thoughtful opening note (optional) to introduce yourself with sincerity.",
+                        text = "A brief, genuine opening line creates space for a meaningful reply.",
                         style = MaterialTheme.typography.bodySmall,
                         color = OrynUmber
                     )
@@ -311,7 +392,7 @@ fun DiscoverScreen(
                         onValueChange = { noteDraft = it.take(300) },
                         placeholder = { Text("Share what resonated with you...") },
                         minLines = 3,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = OrynEspresso,
                             unfocusedBorderColor = OrynOutline,
@@ -326,21 +407,24 @@ fun DiscoverScreen(
             },
             confirmButton = {
                 OrynPrimaryButton(
-                    text = "Send Invitation",
+                    text = "Send Intention",
                     onClick = {
                         viewModel.connectWithIntention(
                             myProfile = successData.myProfile,
-                            targetProfile = targetForDialog,
+                            targetProfile = activeCtx.target,
                             note = noteDraft,
-                            incomingLike = successData.incomingLikesByUid[targetForDialog.userId]
+                            interactionType = activeCtx.interactionType,
+                            promptQuestion = activeCtx.promptQuestion,
+                            targetPhotoCaption = activeCtx.photoCaption,
+                            incomingLike = successData.incomingLikesByUid[activeCtx.target.userId]
                         )
-                        showNoteDialogFor = null
+                        replyContext = null
                     },
                     modifier = Modifier.testTag("confirm_send_invitation_button")
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showNoteDialogFor = null }) {
+                TextButton(onClick = { replyContext = null }) {
                     Text("Cancel", color = OrynUmber)
                 }
             }
@@ -353,51 +437,112 @@ fun DiscoverScreen(
 fun DiscoveryProfileCard(
     profile: DiscoveryProfile,
     distanceKm: Int,
-    likedYouFirst: Boolean = false
+    evaluation: CompatibilityEvaluation? = null,
+    likedYouFirst: Boolean = false,
+    onReplyToPrompt: ((String) -> Unit)? = null,
+    onCommentOnPhoto: ((String) -> Unit)? = null
 ) {
+    val gallery = remember(profile) {
+        if (profile.galleryPhotos.isNotEmpty()) profile.galleryPhotos
+        else listOfNotNull(
+            profile.photoUrl.takeIf { it.isNotBlank() }?.let {
+                com.example.domain.model.PhotoStorySlot(0, it, "${profile.cityName} portrait")
+            }
+        )
+    }
+    var activePhotoIndex by remember(profile.userId) { mutableIntStateOf(0) }
+    var isPhotoViewerOpen by remember(profile.userId) { mutableStateOf(false) }
+    val activeSlot = gallery.getOrNull(activePhotoIndex)
+    val heroModel = remember(activeSlot?.url ?: profile.photoUrl) {
+        resolveOrynImageModel(activeSlot?.url ?: profile.photoUrl)
+    }
+    val heightFormatted = remember(profile.heightCm) {
+        val totalInches = (profile.heightCm / 2.54).roundToInt()
+        "${totalInches / 12}'${totalInches % 12}\" (${profile.heightCm} cm)"
+    }
+
+    var isPlayingVoice by remember(profile.userId) { mutableStateOf(false) }
+    var voiceProgress by remember(profile.userId) { mutableIntStateOf(0) }
+    LaunchedEffect(isPlayingVoice) {
+        if (isPlayingVoice) {
+            val total = profile.voiceIntroSeconds.coerceAtLeast(10)
+            while (isPlayingVoice && voiceProgress < total) {
+                delay(1000L)
+                voiceProgress += 1
+            }
+            if (voiceProgress >= total) {
+                isPlayingVoice = false
+                voiceProgress = 0
+            }
+        }
+    }
+
+    if (isPhotoViewerOpen && gallery.isNotEmpty()) {
+        FullScreenPhotoViewerDialog(
+            profileName = profile.displayName,
+            profileAge = profile.age,
+            gallery = gallery,
+            initialIndex = activePhotoIndex.coerceIn(0, gallery.lastIndex),
+            onDismiss = { finalIndex ->
+                activePhotoIndex = finalIndex
+                isPhotoViewerOpen = false
+            },
+            onCommentOnPhoto = onCommentOnPhoto
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Portrait Hero Card
         OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
             Column {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(310.dp)
-                        .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                        .background(OrynTerracottaSoft),
+                        .height(330.dp)
+                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                        .background(OrynTerracottaSoft)
+                        .clickable(enabled = heroModel != null && gallery.isNotEmpty()) {
+                            isPhotoViewerOpen = true
+                        }
+                        .testTag("discover_hero_photo"),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (profile.photoUrl.isNotBlank()) {
+                    if (heroModel != null) {
                         AsyncImage(
-                            model = profile.photoUrl,
-                            contentDescription = "${profile.displayName} portrait",
+                            model = heroModel,
+                            contentDescription = "${profile.displayName} portrait, tap to open full screen",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = profile.displayName.take(1).uppercase().ifEmpty { "O" },
-                                style = MaterialTheme.typography.displayLarge,
-                                color = OrynTerracotta
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${profile.cityName} • ${profile.faith}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = OrynUmber
-                            )
-                        }
+                        Text(
+                            text = profile.displayName.take(1).uppercase().ifEmpty { "O" },
+                            style = MaterialTheme.typography.displayLarge,
+                            color = OrynTerracotta
+                        )
                     }
 
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(14.dp),
+                            .padding(start = 14.dp, top = 14.dp, end = 86.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (profile.phoneVerified) {
+                        if (profile.idVerified || profile.phoneVerified) {
                             OrynVerifiedBadge("Verified")
+                        }
+                        if (evaluation != null) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = OrynSageSoft,
+                                border = BorderStroke(1.dp, OrynSage.copy(alpha = 0.3f))
+                            ) {
+                                Text(
+                                    text = "${evaluation.scorePercent}% Alignment",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OrynSage,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                         if (likedYouFirst) {
                             Surface(
@@ -405,14 +550,117 @@ fun DiscoveryProfileCard(
                                 color = OrynEspresso
                             ) {
                                 Text(
-                                    text = "Sent you an intention",
+                                    text = "Sent Intention",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = OrynCream,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
                     }
+
+                    if (heroModel != null && gallery.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = OrynInk.copy(alpha = 0.68f),
+                            border = BorderStroke(1.dp, OrynCream.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { isPhotoViewerOpen = true }
+                                .testTag("discover_open_photo_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (gallery.size > 1) {
+                                    Text(
+                                        text = "${activePhotoIndex + 1}/${gallery.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OrynCream
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Filled.OpenInFull,
+                                    contentDescription = "Open full screen photo",
+                                    tint = OrynCream,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (onCommentOnPhoto != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = OrynCream.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, OrynOutline),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    onCommentOnPhoto(activeSlot?.caption?.ifBlank { "Portrait #${activePhotoIndex + 1}" } ?: "Portrait")
+                                }
+                                .testTag("discover_photo_comment_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = OrynEspresso, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Note Photo", style = MaterialTheme.typography.labelMedium, color = OrynEspresso)
+                            }
+                        }
+                    }
+                }
+
+                // Story Gallery Switcher Strip (tapping any photo opens it in the full-screen viewer)
+                if (gallery.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(gallery) { idx, slot ->
+                            val thumbModel = remember(slot.url) { resolveOrynImageModel(slot.url) }
+                            val selected = idx == activePhotoIndex
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) OrynEspresso else OrynOutline),
+                                modifier = Modifier
+                                    .size(width = 74.dp, height = 56.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        activePhotoIndex = idx
+                                        isPhotoViewerOpen = true
+                                    }
+                                    .testTag("discover_gallery_thumb_$idx")
+                            ) {
+                                if (thumbModel != null) {
+                                    AsyncImage(
+                                        model = thumbModel,
+                                        contentDescription = "Open gallery photo ${idx + 1}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!activeSlot?.caption.isNullOrBlank()) {
+                    Text(
+                        text = "\"${activeSlot?.caption}\"",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynTerracotta,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+                    )
                 }
 
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -431,10 +679,8 @@ fun DiscoveryProfileCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         val locationText = buildString {
-                            if (profile.neighborhoodName.isNotBlank()) {
-                                append("${profile.neighborhoodName}, ")
-                            }
-                            append("${profile.cityName} • $distanceKm km away")
+                            if (profile.neighborhoodName.isNotBlank()) append("${profile.neighborhoodName}, ")
+                            append("${profile.cityName} • ~$distanceKm km privacy halo")
                         }
                         Text(
                             text = locationText,
@@ -454,11 +700,16 @@ fun DiscoveryProfileCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = listOf(profile.occupation, profile.education)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" • "),
+                                text = listOf(
+                                    profile.occupation,
+                                    profile.companyOrStudio,
+                                    profile.education,
+                                    profile.almaMater
+                                ).filter { it.isNotBlank() }.joinToString(" • "),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = OrynUmber
+                                color = OrynUmber,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -468,21 +719,77 @@ fun DiscoveryProfileCard(
                         Text(
                             text = profile.bio,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = OrynEspresso
+                            color = OrynInk
                         )
                     }
                 }
             }
         }
 
-        // Faith & Worldview Card
-        OrynEditorialCard(
-            containerColor = OrynLinen,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Why Oryn Suggested This Introduction
+        if (evaluation != null && evaluation.reasons.isNotEmpty()) {
+            OrynEditorialCard(containerColor = OrynSageSoft, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "COMPATIBILITY SIGNALS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynSage
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        evaluation.reasons.forEach { reason ->
+                            OrynTagPill(text = reason, containerColor = OrynCream, contentColor = OrynSage)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Voice Intro Card
+        if (profile.voiceIntroLabel.isNotBlank()) {
+            OrynEditorialCard(containerColor = OrynLinen, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = OrynEspresso,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable { isPlayingVoice = !isPlayingVoice }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlayingVoice) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlayingVoice) "Pause voice intro" else "Play voice intro",
+                                tint = OrynCream
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("VOICE INTRO", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+                        Text(profile.voiceIntroLabel, style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Text(
+                            text = if (isPlayingVoice) "${voiceProgress}s / ${profile.voiceIntroSeconds}s playing…" else "0:${profile.voiceIntroSeconds.toString().padStart(2, '0')} warm audio prompt",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OrynUmber
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3-Tier Worldview, Vitals & Daily Rhythm
+        OrynEditorialCard(containerColor = OrynLinen, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "A FEW THINGS ABOUT ME",
+                    text = "WORLDVIEW, VITALS & RHYTHMS",
                     style = MaterialTheme.typography.labelSmall,
                     color = OrynTerracotta
                 )
@@ -491,9 +798,16 @@ fun DiscoveryProfileCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OrynTagPill(text = profile.faith, containerColor = OrynAlabaster)
+                    OrynTagPill(text = profile.faithHierarchyLabel(), containerColor = OrynAlabaster)
                     if (profile.practiceLevel.isNotBlank()) {
                         OrynTagPill(text = profile.practiceLevel, containerColor = OrynAlabaster)
+                    }
+                    if (profile.dietaryLiving.isNotBlank()) {
+                        OrynTagPill(text = profile.dietaryLiving, containerColor = OrynAlabaster)
+                    }
+                    OrynTagPill(text = heightFormatted, containerColor = OrynAlabaster)
+                    if (profile.fitnessRhythm.isNotBlank()) {
+                        OrynTagPill(text = profile.fitnessRhythm, containerColor = OrynAlabaster)
                     }
                     if (profile.heritage.isNotBlank()) {
                         OrynTagPill(text = profile.heritage, containerColor = OrynAlabaster)
@@ -508,17 +822,12 @@ fun DiscoveryProfileCard(
             }
         }
 
-        // Personal Prompt Card
+        // Primary Prompt Card + Direct Reply Pill
         if (profile.promptAnswer.isNotBlank()) {
             OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = OrynTerracotta,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = OrynTerracotta, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = profile.promptQuestion.uppercase(),
@@ -532,6 +841,260 @@ fun DiscoveryProfileCard(
                         style = MaterialTheme.typography.headlineSmall,
                         color = OrynEspresso
                     )
+                    if (onReplyToPrompt != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = OrynTerracottaSoft,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onReplyToPrompt(profile.promptQuestion) }
+                                .testTag("discover_prompt_reply_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = OrynEspresso, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Reply to Prompt", style = MaterialTheme.typography.labelMedium, color = OrynEspresso, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Secondary Prompt Card if available
+        if (profile.secondaryPromptAnswer.isNotBlank()) {
+            OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = profile.secondaryPromptQuestion.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynTerracotta
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "\"${profile.secondaryPromptAnswer}\"",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = OrynInk
+                    )
+                    if (onReplyToPrompt != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Tap to reply thoughtfully →",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OrynTerracotta,
+                            modifier = Modifier.clickable { onReplyToPrompt(profile.secondaryPromptQuestion) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullScreenPhotoViewerDialog(
+    profileName: String,
+    profileAge: Long,
+    gallery: List<PhotoStorySlot>,
+    initialIndex: Int,
+    onDismiss: (Int) -> Unit,
+    onCommentOnPhoto: ((String) -> Unit)?
+) {
+    val safeInitial = initialIndex.coerceIn(0, (gallery.size - 1).coerceAtLeast(0))
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { gallery.size })
+    val scope = rememberCoroutineScope()
+    var targetScale by remember { mutableFloatStateOf(1f) }
+    val animatedScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = spring(),
+        label = "photo_viewer_zoom"
+    )
+
+    LaunchedEffect(pagerState.currentPage) {
+        targetScale = 1f
+    }
+
+    val currentSlot = gallery.getOrNull(pagerState.currentPage)
+
+    Dialog(
+        onDismissRequest = { onDismiss(pagerState.currentPage) },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF16110F))
+                .safeDrawingPadding()
+                .testTag("discover_photo_viewer_dialog")
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "$profileName, $profileAge",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = OrynCream,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${pagerState.currentPage + 1} of ${gallery.size} • Double-tap to zoom",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynSand.copy(alpha = 0.8f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { targetScale = if (targetScale > 1.2f) 1f else 2f },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(OrynCream.copy(alpha = 0.14f))
+                                .testTag("photo_viewer_zoom_button")
+                        ) {
+                            Icon(
+                                imageVector = if (targetScale > 1.2f) Icons.Filled.ZoomOut else Icons.Filled.ZoomIn,
+                                contentDescription = if (targetScale > 1.2f) "Reset zoom" else "Zoom in",
+                                tint = OrynCream
+                            )
+                        }
+                        IconButton(
+                            onClick = { onDismiss(pagerState.currentPage) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(OrynCream.copy(alpha = 0.14f))
+                                .testTag("photo_viewer_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Close photo viewer",
+                                tint = OrynCream
+                            )
+                        }
+                    }
+                }
+
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { page ->
+                    val slot = gallery[page]
+                    val model = remember(slot.url) { resolveOrynImageModel(slot.url) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(page) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        targetScale = if (targetScale > 1.2f) 1f else 2f
+                                    }
+                                )
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (model != null) {
+                            AsyncImage(
+                                model = model,
+                                contentDescription = slot.caption.ifBlank { "$profileName photo ${page + 1}" },
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .graphicsLayer {
+                                        val pageScale = if (pagerState.currentPage == page) animatedScale else 1f
+                                        scaleX = pageScale
+                                        scaleY = pageScale
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (!currentSlot?.caption.isNullOrBlank()) {
+                        Text(
+                            text = "\"${currentSlot?.caption}\"",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = OrynCream,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (gallery.size > 1) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            itemsIndexed(gallery) { idx, slot ->
+                                val thumbModel = remember(slot.url) { resolveOrynImageModel(slot.url) }
+                                val isCurrent = idx == pagerState.currentPage
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (isCurrent) 2.dp else 1.dp,
+                                        color = if (isCurrent) OrynTerracotta else OrynCream.copy(alpha = 0.3f)
+                                    ),
+                                    modifier = Modifier
+                                        .size(width = 62.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            scope.launch { pagerState.animateScrollToPage(idx) }
+                                        }
+                                        .testTag("photo_viewer_thumb_$idx")
+                                ) {
+                                    if (thumbModel != null) {
+                                        AsyncImage(
+                                            model = thumbModel,
+                                            contentDescription = "View photo ${idx + 1}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (onCommentOnPhoto != null) {
+                        OrynPrimaryButton(
+                            text = "Note on This Photo",
+                            leadingIcon = Icons.Outlined.PhotoCamera,
+                            containerColor = OrynTerracotta,
+                            onClick = {
+                                val caption = currentSlot?.caption?.ifBlank {
+                                    "Portrait #${pagerState.currentPage + 1}"
+                                } ?: "Portrait"
+                                onDismiss(pagerState.currentPage)
+                                onCommentOnPhoto(caption)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("photo_viewer_note_button")
+                        )
+                    }
                 }
             }
         }

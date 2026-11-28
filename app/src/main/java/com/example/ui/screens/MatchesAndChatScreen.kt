@@ -27,6 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +49,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,27 +57,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.game.ChessGameState
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MatchThread
 import com.example.domain.model.UiState
+import com.example.ui.components.ChessBoardModalSheet
+import com.example.ui.components.KindClosureModalSheet
+import com.example.ui.components.MindfulPongModalSheet
 import com.example.ui.components.OrynAvatarCircle
 import com.example.ui.components.OrynEditorialCard
+import com.example.ui.components.OrynPrimaryButton
 import com.example.ui.components.OrynSelectableChip
-import com.example.ui.components.OrynVerifiedBadge
+import com.example.ui.components.ValuesAlignmentQuizSheet
 import com.example.ui.theme.OrynAlabaster
+import com.example.ui.theme.OrynAmber
+import com.example.ui.theme.OrynAmberSoft
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynCrimson
 import com.example.ui.theme.OrynEspresso
+import com.example.ui.theme.OrynInk
 import com.example.ui.theme.OrynLinen
 import com.example.ui.theme.OrynMutedTaupe
 import com.example.ui.theme.OrynOutline
+import com.example.ui.theme.OrynSage
+import com.example.ui.theme.OrynSageSoft
 import com.example.ui.theme.OrynTerracotta
+import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.OrynViewModel
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -79,12 +101,20 @@ fun MatchesAndChatScreen(
     val matchesState by viewModel.matchesState.collectAsStateWithLifecycle()
     val activeMatchId by viewModel.activeMatchId.collectAsStateWithLifecycle()
     val messagesState by viewModel.activeMessagesState.collectAsStateWithLifecycle()
+    val chessByMatch by viewModel.chessByMatch.collectAsStateWithLifecycle()
+    val quizByMatch by viewModel.quizAnswersByMatch.collectAsStateWithLifecycle()
+
     var filterMode by remember { mutableStateOf("all") }
+    var showChessSheet by remember { mutableStateOf(false) }
+    var showPongSheet by remember { mutableStateOf(false) }
+    var showQuizSheet by remember { mutableStateOf(false) }
+    var showClosureSheet by remember { mutableStateOf(false) }
 
     val matches = (matchesState as? UiState.Success)?.data.orEmpty()
     val activeMatch = matches.firstOrNull { it.id == activeMatchId }
 
     if (activeMatch != null) {
+        val partnerName = activeMatch.partnerName(viewModel.currentUserId)
         BackHandler {
             viewModel.openMatchChat(null)
         }
@@ -93,10 +123,60 @@ fun MatchesAndChatScreen(
             myUid = viewModel.currentUserId,
             messagesState = messagesState,
             onBack = { viewModel.openMatchChat(null) },
-            onSend = { text, clear ->
-                viewModel.sendChatMessage(activeMatch, text, clear)
+            onOpenChess = { showChessSheet = true },
+            onOpenPong = { showPongSheet = true },
+            onOpenQuiz = { showQuizSheet = true },
+            onOpenKindClosure = { showClosureSheet = true },
+            onProposeCall = {
+                viewModel.sendChatMessage(
+                    match = activeMatch,
+                    text = "Would you like a calm 15-minute Mindful Voice Call this week?",
+                    messageType = "call_invite"
+                )
+            },
+            onSendText = { text, clear ->
+                viewModel.sendChatMessage(match = activeMatch, text = text, messageType = "text", onSent = clear)
+            },
+            onSendVoiceNote = { seconds ->
+                viewModel.sendChatMessage(
+                    match = activeMatch,
+                    text = "Voice note (0:${seconds.toString().padStart(2, '0')}) — warm greeting",
+                    messageType = "voice_note",
+                    audioDurationSeconds = seconds
+                )
             }
         )
+
+        if (showChessSheet) {
+            ChessBoardModalSheet(
+                partnerName = partnerName,
+                gameState = chessByMatch[activeMatch.id] ?: ChessGameState(),
+                onMakeMove = { from, to -> viewModel.makeChessMove(activeMatch, from, to) },
+                onResetBoard = { viewModel.resetChessMatch(activeMatch.id) },
+                onDismiss = { showChessSheet = false }
+            )
+        }
+        if (showPongSheet) {
+            MindfulPongModalSheet(
+                partnerName = partnerName,
+                onDismiss = { showPongSheet = false }
+            )
+        }
+        if (showQuizSheet) {
+            ValuesAlignmentQuizSheet(
+                partnerName = partnerName,
+                myAnswers = quizByMatch[activeMatch.id].orEmpty(),
+                onAnswerQuestion = { qId, optIdx -> viewModel.answerValuesQuiz(activeMatch.id, qId, optIdx) },
+                onDismiss = { showQuizSheet = false }
+            )
+        }
+        if (showClosureSheet) {
+            KindClosureModalSheet(
+                partnerName = partnerName,
+                onConfirmClosure = { reason -> viewModel.closeMatchWithKindness(activeMatch, reason) },
+                onDismiss = { showClosureSheet = false }
+            )
+        }
         return
     }
 
@@ -117,14 +197,18 @@ fun MatchesAndChatScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Real-time conversations grounded in shared values and mutual intent.",
+                text = "Unhurried conversations with voice notes, mindful calls, Chess, and Values Quiz.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OrynUmber
             )
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("all" to "All (${matches.size})", "active" to "Active Chats").forEach { (key, label) ->
+                listOf(
+                    "all" to "All (${matches.size})",
+                    "active" to "Active",
+                    "games" to "With Games"
+                ).forEach { (key, label) ->
                     OrynSelectableChip(
                         label = label,
                         selected = filterMode == key,
@@ -148,17 +232,15 @@ fun MatchesAndChatScreen(
             }
 
             is UiState.Success -> {
-                val filteredMatches = if (filterMode == "active") {
-                    matches.filter { it.lastSenderUid.isNotBlank() }
-                } else {
-                    matches
+                val filteredMatches = when (filterMode) {
+                    "active" -> matches.filter { !it.closedWithKindness && it.lastSenderUid.isNotBlank() }
+                    "games" -> matches.filter { !it.activeGameType.isNullOrBlank() }
+                    else -> matches
                 }
 
                 if (filteredMatches.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
@@ -166,31 +248,15 @@ fun MatchesAndChatScreen(
                                 modifier = Modifier.padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Forum,
-                                    contentDescription = null,
-                                    tint = OrynTerracotta,
-                                    modifier = Modifier.size(40.dp)
-                                )
+                                Icon(Icons.Outlined.Forum, contentDescription = null, tint = OrynTerracotta, modifier = Modifier.size(40.dp))
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = "No conversations yet",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = OrynEspresso,
-                                    textAlign = TextAlign.Center
-                                )
+                                Text("No conversations in this filter", style = MaterialTheme.typography.headlineSmall, color = OrynEspresso, textAlign = TextAlign.Center)
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Mutual connections from Discover or Likes You appear here for real-time chat.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = OrynUmber,
-                                    textAlign = TextAlign.Center
-                                )
+                                Text("Mutual introductions from Discover or Likes You appear here.", style = MaterialTheme.typography.bodyMedium, color = OrynUmber, textAlign = TextAlign.Center)
                             }
                         }
                     }
                 } else {
-                    // Active Connections Horizontal Rail
                     Text(
                         text = "ACTIVE CONNECTIONS",
                         style = MaterialTheme.typography.labelSmall,
@@ -207,25 +273,30 @@ fun MatchesAndChatScreen(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .width(68.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .width(70.dp)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable { viewModel.openMatchChat(match.id) }
                                     .padding(vertical = 4.dp)
                             ) {
-                                OrynAvatarCircle(name = partnerName, photoUrl = partnerPhoto, sizeDp = 56)
+                                Box {
+                                    OrynAvatarCircle(name = partnerName, photoUrl = partnerPhoto, sizeDp = 56)
+                                    if (match.unreadCount > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = OrynEspresso,
+                                            modifier = Modifier.align(Alignment.TopEnd).size(18.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("${match.unreadCount}", style = MaterialTheme.typography.labelSmall, color = OrynCream)
+                                            }
+                                        }
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = partnerName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = OrynEspresso,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Text(partnerName, style = MaterialTheme.typography.labelMedium, color = OrynEspresso, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -260,17 +331,14 @@ private fun MatchRowCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("match_row_${match.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = OrynAlabaster,
         border = BorderStroke(1.dp, OrynOutline)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             OrynAvatarCircle(name = partnerName, photoUrl = partnerPhoto, sizeDp = 54)
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -279,26 +347,28 @@ private fun MatchRowCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = partnerName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = OrynEspresso,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(partnerName, style = MaterialTheme.typography.titleLarge, color = OrynEspresso, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!match.activeGameType.isNullOrBlank()) {
+                            Surface(shape = RoundedCornerShape(10.dp), color = OrynTerracottaSoft) {
+                                Text(
+                                    text = if (match.activeGameType == "chess") "♟ Chess" else "Quiz",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OrynEspresso,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     if (timeLabel.isNotBlank()) {
-                        Text(
-                            text = timeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OrynMutedTaupe
-                        )
+                        Text(timeLabel, style = MaterialTheme.typography.labelSmall, color = OrynMutedTaupe)
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = match.lastMessage,
+                    text = if (match.closedWithKindness) "Closed thoughtfully with kindness" else match.lastMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = OrynUmber,
+                    color = if (match.closedWithKindness) OrynMutedTaupe else OrynUmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -313,13 +383,31 @@ private fun ChatDetailScreen(
     myUid: String,
     messagesState: UiState<List<ChatMessage>>,
     onBack: () -> Unit,
-    onSend: (String, () -> Unit) -> Unit
+    onOpenChess: () -> Unit,
+    onOpenPong: () -> Unit,
+    onOpenQuiz: () -> Unit,
+    onOpenKindClosure: () -> Unit,
+    onProposeCall: () -> Unit,
+    onSendText: (String, () -> Unit) -> Unit,
+    onSendVoiceNote: (Int) -> Unit
 ) {
     val partnerName = match.partnerName(myUid)
     val partnerPhoto = match.partnerPhoto(myUid)
     var messageDraft by remember { mutableStateOf("") }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var recordedSeconds by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
+
+    LaunchedEffect(isRecordingVoice) {
+        if (isRecordingVoice) {
+            recordedSeconds = 1
+            while (isRecordingVoice && recordedSeconds < 60) {
+                delay(1000L)
+                recordedSeconds += 1
+            }
+        }
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -333,86 +421,75 @@ private fun ChatDetailScreen(
             .background(OrynCream)
             .imePadding()
     ) {
-        // Chat Top Bar
+        // Chat Header with Call, Games & Kind Closure
         Surface(
             color = OrynCream,
             border = BorderStroke(1.dp, OrynOutline),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("chat_back_button")
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to matches",
-                        tint = OrynEspresso
-                    )
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("chat_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to matches", tint = OrynEspresso)
+                    }
+                    OrynAvatarCircle(name = partnerName, photoUrl = partnerPhoto, sizeDp = 40)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(partnerName, style = MaterialTheme.typography.titleLarge, color = OrynEspresso)
+                        Text(
+                            text = if (match.closedWithKindness) "Closed with Kindness" else "Intentional Dialogue",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynTerracotta
+                        )
+                    }
+                    IconButton(onClick = onProposeCall, modifier = Modifier.testTag("chat_call_button")) {
+                        Icon(Icons.Filled.Call, contentDescription = "Propose Mindful Call", tint = OrynEspresso)
+                    }
+                    IconButton(onClick = onOpenChess, modifier = Modifier.testTag("chat_chess_button")) {
+                        Icon(Icons.Filled.Extension, contentDescription = "Play Correspondence Chess", tint = OrynTerracotta)
+                    }
+                    if (!match.closedWithKindness) {
+                        IconButton(onClick = onOpenKindClosure, modifier = Modifier.testTag("chat_kind_closure_button")) {
+                            Icon(Icons.Filled.Favorite, contentDescription = "Kind Closure", tint = OrynUmber)
+                        }
+                    }
                 }
-                OrynAvatarCircle(name = partnerName, photoUrl = partnerPhoto, sizeDp = 42)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = partnerName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = OrynEspresso
-                    )
-                    Text(
-                        text = "Intentional Courtship",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OrynTerracotta
-                    )
+
+                // Quick Activity Strip
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OrynSelectableChip(label = "♟ Chess", selected = false, onClick = onOpenChess)
+                    OrynSelectableChip(label = "Mindful Pong", selected = false, onClick = onOpenPong)
+                    OrynSelectableChip(label = "Values Quiz", selected = false, onClick = onOpenQuiz)
                 }
-                OrynVerifiedBadge("Encrypted")
             }
         }
 
-        // Icebreaker Prompt Banner
         if (match.icebreakerNote.isNotBlank() || match.icebreakerPrompt.isNotBlank()) {
             OrynEditorialCard(
                 containerColor = OrynLinen,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = OrynTerracotta,
-                        modifier = Modifier.size(16.dp)
-                    )
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = OrynTerracotta, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         if (match.icebreakerPrompt.isNotBlank()) {
-                            Text(
-                                text = match.icebreakerPrompt.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OrynTerracotta
-                            )
+                            Text(match.icebreakerPrompt.uppercase(), style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
                         }
                         if (match.icebreakerNote.isNotBlank()) {
-                            Text(
-                                text = "\"${match.icebreakerNote}\"",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OrynEspresso
-                            )
+                            Text("\"${match.icebreakerNote}\"", style = MaterialTheme.typography.bodySmall, color = OrynEspresso)
                         }
                     }
                 }
             }
         }
 
-        // Message Stream
         Box(modifier = Modifier.weight(1f)) {
             when (messagesState) {
                 is UiState.Loading -> {
@@ -420,37 +497,29 @@ private fun ChatDetailScreen(
                         CircularProgressIndicator(color = OrynEspresso)
                     }
                 }
-
                 is UiState.Error -> {
                     Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                         Text(messagesState.message, color = OrynCrimson)
                     }
                 }
-
                 is UiState.Success -> {
                     if (messages.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Begin your dialogue thoughtfully. Messages synchronize in real time.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = OrynUmber,
-                                textAlign = TextAlign.Center
-                            )
+                        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text("Begin your dialogue thoughtfully.", style = MaterialTheme.typography.bodyMedium, color = OrynUmber)
                         }
                     } else {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(messages, key = { it.id }) { msg ->
-                                ChatBubble(message = msg, isMine = msg.senderUid == myUid)
+                                ChatBubble(
+                                    message = msg,
+                                    isMine = msg.senderUid == myUid,
+                                    onOpenChess = onOpenChess
+                                )
                             }
                         }
                     }
@@ -458,57 +527,92 @@ private fun ChatDetailScreen(
             }
         }
 
-        // Message Composer
-        Surface(
-            color = OrynCream,
-            border = BorderStroke(1.dp, OrynOutline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (!match.closedWithKindness) {
+            Surface(
+                color = OrynCream,
+                border = BorderStroke(1.dp, OrynOutline),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedTextField(
-                    value = messageDraft,
-                    onValueChange = { messageDraft = it.take(1000) },
-                    placeholder = { Text("Write a thoughtful reply...", style = MaterialTheme.typography.bodyMedium) },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = OrynEspresso,
-                        unfocusedBorderColor = OrynOutline,
-                        focusedContainerColor = OrynAlabaster,
-                        unfocusedContainerColor = OrynAlabaster
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("chat_message_input")
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                val canSend = messageDraft.trim().isNotEmpty()
-                IconButton(
-                    onClick = {
-                        val toSend = messageDraft.trim()
-                        if (toSend.isNotEmpty()) {
-                            onSend(toSend) { messageDraft = "" }
-                        }
-                    },
-                    enabled = canSend,
-                    modifier = Modifier
-                        .testTag("chat_send_button")
-                        .minimumInteractiveComponentSize()
-                        .background(
-                            color = if (canSend) OrynEspresso else OrynOutline,
-                            shape = CircleShape
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send message",
-                        tint = OrynCream
-                    )
+                    IconButton(
+                        onClick = {
+                            if (isRecordingVoice) {
+                                isRecordingVoice = false
+                                onSendVoiceNote(recordedSeconds.coerceAtLeast(3))
+                                recordedSeconds = 0
+                            } else {
+                                isRecordingVoice = true
+                            }
+                        },
+                        modifier = Modifier
+                            .testTag("chat_voice_record_button")
+                            .minimumInteractiveComponentSize()
+                            .background(if (isRecordingVoice) OrynCrimson else OrynLinen, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = if (isRecordingVoice) Icons.Filled.Stop else Icons.Filled.Mic,
+                            contentDescription = if (isRecordingVoice) "Stop & Send Voice Note" else "Record Voice Note",
+                            tint = if (isRecordingVoice) OrynCream else OrynEspresso
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    if (isRecordingVoice) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = OrynTerracottaSoft,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = OrynEspresso)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Recording warm memo… 0:${recordedSeconds.toString().padStart(2, '0')} (Tap ■ to send)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OrynEspresso
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = messageDraft,
+                            onValueChange = { messageDraft = it.take(1000) },
+                            placeholder = { Text("Write a thoughtful reply...", style = MaterialTheme.typography.bodyMedium) },
+                            maxLines = 4,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = OrynEspresso,
+                                unfocusedBorderColor = OrynOutline,
+                                focusedContainerColor = OrynAlabaster,
+                                unfocusedContainerColor = OrynAlabaster
+                            ),
+                            modifier = Modifier.weight(1f).testTag("chat_message_input")
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val canSend = messageDraft.trim().isNotEmpty()
+                        IconButton(
+                            onClick = {
+                                val toSend = messageDraft.trim()
+                                if (toSend.isNotEmpty()) {
+                                    onSendText(toSend) { messageDraft = "" }
+                                }
+                            },
+                            enabled = canSend,
+                            modifier = Modifier
+                                .testTag("chat_send_button")
+                                .minimumInteractiveComponentSize()
+                                .background(if (canSend) OrynEspresso else OrynOutline, CircleShape)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = OrynCream)
+                        }
+                    }
                 }
             }
         }
@@ -518,10 +622,24 @@ private fun ChatDetailScreen(
 @Composable
 private fun ChatBubble(
     message: ChatMessage,
-    isMine: Boolean
+    isMine: Boolean,
+    onOpenChess: () -> Unit
 ) {
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val timeText = message.createdAt?.toDate()?.let { timeFormatter.format(it) } ?: "Sending"
+    var isPlayingMemo by remember(message.id) { mutableStateOf(false) }
+    var callConfirmed by remember(message.id) { mutableStateOf(message.callAccepted) }
+
+    if (message.messageType == "kind_closure") {
+        OrynEditorialCard(containerColor = OrynLinen, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("KIND CLOSURE", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(message.text, style = MaterialTheme.typography.bodyMedium, color = OrynInk, textAlign = TextAlign.Center)
+            }
+        }
+        return
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -529,21 +647,90 @@ private fun ChatBubble(
     ) {
         Surface(
             shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (isMine) 18.dp else 4.dp,
-                bottomEnd = if (isMine) 4.dp else 18.dp
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomStart = if (isMine) 16.dp else 4.dp,
+                bottomEnd = if (isMine) 4.dp else 16.dp
             ),
             color = if (isMine) OrynEspresso else OrynAlabaster,
             border = if (isMine) null else BorderStroke(1.dp, OrynOutline),
-            modifier = Modifier.widthIn(max = 290.dp)
+            modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isMine) OrynCream else OrynEspresso
-                )
+                when (message.messageType) {
+                    "voice_note" -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { isPlayingMemo = !isPlayingMemo },
+                                modifier = Modifier.size(34.dp).background(if (isMine) OrynTerracotta else OrynTerracottaSoft, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlayingMemo) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = "Play voice note",
+                                    tint = if (isMine) OrynCream else OrynEspresso,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = if (isPlayingMemo) "Playing warm voice note…" else message.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isMine) OrynCream else OrynInk
+                                )
+                                Text(
+                                    text = "0:${message.audioDurationSeconds.coerceAtLeast(5).toString().padStart(2, '0')} audio",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isMine) OrynCream.copy(alpha = 0.75f) else OrynTerracotta
+                                )
+                            }
+                        }
+                    }
+
+                    "call_invite" -> {
+                        Text(message.text, style = MaterialTheme.typography.bodyMedium, color = if (isMine) OrynCream else OrynInk)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (!isMine && !callConfirmed) {
+                            OrynPrimaryButton(
+                                text = "Accept 15-Min Mindful Call",
+                                leadingIcon = Icons.Filled.Call,
+                                onClick = { callConfirmed = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else if (callConfirmed) {
+                            Surface(shape = RoundedCornerShape(10.dp), color = OrynSageSoft) {
+                                Text(
+                                    text = "✓ Mindful Call Confirmed",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OrynSage,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    "game_invite" -> {
+                        Text(message.text, style = MaterialTheme.typography.bodyMedium, color = if (isMine) OrynCream else OrynInk)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isMine) OrynCream else OrynTerracottaSoft,
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenChess)
+                        ) {
+                            Text(
+                                text = "♟ Open Interactive Chess Board",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OrynEspresso,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    else -> {
+                        Text(message.text, style = MaterialTheme.typography.bodyLarge, color = if (isMine) OrynCream else OrynInk)
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = timeText,

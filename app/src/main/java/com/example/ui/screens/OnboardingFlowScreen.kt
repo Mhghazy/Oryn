@@ -7,13 +7,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,25 +24,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,40 +47,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.example.data.PhoneNumberFormatter
 import com.example.data.findActivity
+import com.example.domain.catalog.FaithTierSelection
 import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.PhotoStorySlot
 import com.example.domain.model.UserAccount
-import com.example.ui.components.MapboxRadiusPickerCard
-import com.example.ui.components.OrynEditorialCard
-import com.example.ui.components.OrynOutlinedButton
+import com.example.domain.model.defaultInterestedInForGender
 import com.example.ui.components.OrynPrimaryButton
-import com.example.ui.components.OrynSelectableChip
-import com.example.ui.components.OrynVerifiedBadge
-import com.example.ui.theme.OrynAlabaster
+import com.example.ui.components.OrynRibbonEmblem
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynCrimson
 import com.example.ui.theme.OrynCrimsonSoft
 import com.example.ui.theme.OrynEspresso
-import com.example.ui.theme.OrynLinen
-import com.example.ui.theme.OrynMutedTaupe
+import com.example.ui.theme.OrynInk
 import com.example.ui.theme.OrynOutline
-import com.example.ui.theme.OrynSage
-import com.example.ui.theme.OrynSageSoft
 import com.example.ui.theme.OrynSand
 import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.OrynViewModel
+import kotlin.math.roundToLong
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingFlowScreen(
     viewModel: OrynViewModel,
@@ -97,36 +81,88 @@ fun OnboardingFlowScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val otpState by viewModel.phoneOtpState.collectAsStateWithLifecycle()
+    val idTelemetry by viewModel.idTelemetry.collectAsStateWithLifecycle()
     val mapboxResults by viewModel.mapboxResults.collectAsStateWithLifecycle()
     val isSearchingPlaces by viewModel.isSearchingPlaces.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
 
+    // Steps 1-3 align with PDFs 4, 5, 6 (Phone Verification, Identity Verification, Set Profile Picture),
+    // followed by Steps 4-8 (Community Covenant, Faith, About You, Location, Partner Prefs).
     var currentStep by remember { mutableIntStateOf(1) }
+    var stepValidationError by remember { mutableStateOf<String?>(null) }
 
-    // Draft profile & account fields
-    var displayName by remember { mutableStateOf(existingProfile.displayName.ifBlank { "" }) }
+    // Step 3: Visual Story Photos (cover + 6 slots)
+    var photoSlots by remember {
+        val initial = existingProfile.galleryPhotos
+        val merged = (0..5).map { idx ->
+            initial.getOrNull(idx) ?: if (idx == 0 && existingProfile.photoUrl.isNotBlank()) {
+                PhotoStorySlot(0, existingProfile.photoUrl, "Primary portrait")
+            } else {
+                PhotoStorySlot(idx)
+            }
+        }
+        mutableStateOf(merged)
+    }
+    var pendingPhotoSlotIndex by remember { mutableIntStateOf(0) }
+
+    // Step 4: Community Covenant
+    var covenantAccepted by remember { mutableStateOf(existingAccount.covenantAccepted) }
+
+    // Step 5: 3-Tier Faith & Worldview
+    var faithSelection by remember {
+        mutableStateOf(
+            FaithTierSelection(
+                tradition = existingProfile.faith.ifBlank { "Muslim" },
+                branch = existingProfile.faithBranch.ifBlank { "Sunni" },
+                schoolOfThought = existingProfile.schoolOfThought.ifBlank { "Hanafi" },
+                practiceCadence = existingProfile.practiceLevel.ifBlank { "Practicing Regularly" },
+                dietaryLiving = existingProfile.dietaryLiving.ifBlank { "Halal / Conscious Dining" },
+                reflectionHabit = existingProfile.reflectionHabit.ifBlank { "Daily prayers & quiet stillness" }
+            )
+        )
+    }
+
+    // Step 6: About You
+    var displayName by remember {
+        mutableStateOf(
+            existingProfile.displayName.ifBlank {
+                if (existingProfile.gender.equals("Man", ignoreCase = true)) "Omar" else "Maya"
+            }
+        )
+    }
     var ageText by remember { mutableStateOf(existingProfile.age.toString()) }
     var gender by remember { mutableStateOf(existingProfile.gender.ifBlank { "Woman" }) }
-    var maritalStatus by remember { mutableStateOf(existingProfile.maritalStatus.ifBlank { "Never Married" }) }
-    var occupation by remember { mutableStateOf(existingProfile.occupation) }
-    var education by remember { mutableStateOf(existingProfile.education) }
-    var heritage by remember { mutableStateOf(existingProfile.heritage) }
-
-    var photoUriString by remember { mutableStateOf(existingProfile.photoUrl) }
-    var bio by remember { mutableStateOf(existingProfile.bio) }
-    var promptQuestion by remember {
-        mutableStateOf(existingProfile.promptQuestion.ifBlank { "Together, we could..." })
+    var lifeChapter by remember {
+        val normalized = when {
+            existingProfile.maritalStatus.contains("Previously", ignoreCase = true) -> "Previously Partnered"
+            existingProfile.maritalStatus.equals("Widowed", ignoreCase = true) -> "Widowed"
+            else -> "Single"
+        }
+        mutableStateOf(normalized)
     }
-    var promptAnswer by remember { mutableStateOf(existingProfile.promptAnswer) }
-
-    var faith by remember { mutableStateOf(existingProfile.faith.ifBlank { "Muslim" }) }
-    var practiceLevel by remember {
-        mutableStateOf(existingProfile.practiceLevel.ifBlank { "Practicing Regularly" })
+    var heightCm by remember { mutableIntStateOf(existingProfile.heightCm.coerceIn(140, 215)) }
+    var fitnessRhythm by remember { mutableStateOf(existingProfile.fitnessRhythm.ifBlank { "Active & Grounded" }) }
+    var primaryNationalityIso by remember { mutableStateOf(existingProfile.primaryNationality.ifBlank { "GBR" }) }
+    var heritage by remember { mutableStateOf(existingProfile.heritage.ifBlank { "British South Asian" }) }
+    var hometown by remember { mutableStateOf(existingProfile.hometown.ifBlank { "London, United Kingdom" }) }
+    var occupation by remember { mutableStateOf(existingProfile.occupation.ifBlank { "Architectural Designer" }) }
+    var companyOrStudio by remember { mutableStateOf(existingProfile.companyOrStudio.ifBlank { "Studio Foster" }) }
+    var education by remember { mutableStateOf(existingProfile.education.ifBlank { "Master's Degree" }) }
+    var almaMater by remember { mutableStateOf(existingProfile.almaMater.ifBlank { "UCL" }) }
+    var bio by remember {
+        mutableStateOf(existingProfile.bio.ifBlank { "Designing calm urban spaces, unhurried Sunday espresso rituals, and meaningful life beginnings." })
+    }
+    var promptQuestion by remember {
+        mutableStateOf(existingProfile.promptQuestion.ifBlank { "My non-negotiable on values and intentional life..." })
+    }
+    var promptAnswer by remember {
+        mutableStateOf(existingProfile.promptAnswer.ifBlank { "Sincerity under pressure, curiosity, and unhurried presence." })
     }
     var selectedTags by remember {
-        mutableStateOf(existingProfile.lifestyleTags.ifEmpty { listOf("Quiet Mornings", "Culinary Arts") })
+        mutableStateOf(existingProfile.lifestyleTags.ifEmpty { listOf("Quiet Mornings", "Architecture", "Tea Rituals") })
     }
 
+    // Step 7: Where Are You Rooted
     var latitude by remember { mutableStateOf(existingAccount.latitude) }
     var longitude by remember { mutableStateOf(existingAccount.longitude) }
     var cityName by remember { mutableStateOf(existingAccount.cityName.ifBlank { "London" }) }
@@ -134,12 +170,41 @@ fun OnboardingFlowScreen(
     var maxDistanceKm by remember { mutableLongStateOf(existingAccount.maxDistanceKm) }
     var locationPrecision by remember { mutableStateOf(existingAccount.locationPrecision) }
     var reachMode by remember { mutableStateOf(existingAccount.reachMode) }
+    var priorityOrder by remember { mutableStateOf(existingAccount.priorityOrder) }
+    var selectedCountries by remember { mutableStateOf(existingAccount.targetCountries) }
+    var selectedSubregions by remember { mutableStateOf(existingAccount.targetSubregions) }
+
+    // Step 8: Partner Preferences
+    var hasCustomizedInterestedIn by remember {
+        mutableStateOf(
+            existingProfile.interestedIn.isNotEmpty() &&
+                existingProfile.interestedIn != defaultInterestedInForGender(existingProfile.gender)
+        )
+    }
+    var interestedIn by remember {
+        mutableStateOf(existingProfile.interestedIn.ifEmpty { defaultInterestedInForGender(existingProfile.gender) })
+    }
+    var minPrefAge by remember { mutableFloatStateOf(existingAccount.minAge.toFloat()) }
+    var maxPrefAge by remember { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
+    var openToAllTraditions by remember { mutableStateOf(existingAccount.openToAllTraditions) }
+    var acceptedTraditions by remember { mutableStateOf(existingAccount.acceptedTraditions) }
+    var verifiedOnly by remember { mutableStateOf(existingAccount.verifiedMembersOnly) }
+
+    val defaultPortraitUrl = remember(gender) {
+        if (gender.equals("Man", ignoreCase = true)) {
+            "drawable://img_omar_portrait"
+        } else {
+            "drawable://img_maya_portrait"
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            photoUriString = uri.toString()
+            photoSlots = photoSlots.map {
+                if (it.slotIndex == pendingPhotoSlotIndex) it.copy(url = uri.toString()) else it
+            }
         }
     }
 
@@ -158,7 +223,78 @@ fun OnboardingFlowScreen(
         }
     }
 
+    fun finalizeOnboarding() {
+        val parsedAge = ageText.toLongOrNull()?.coerceIn(18L, 99L) ?: 28L
+        val normalizedDraftPhone = PhoneNumberFormatter.normalizeToE164(otpState.phoneNumber).orEmpty()
+        val nonEmptyPhotos = photoSlots.filter { it.url.isNotBlank() }
+        val heroPhoto = nonEmptyPhotos.firstOrNull()?.url ?: defaultPortraitUrl
+
+        val updatedAccount = existingAccount.copy(
+            phoneNumber = normalizedDraftPhone.ifBlank { existingAccount.phoneNumber },
+            phoneVerified = otpState.verified || existingAccount.phoneVerified,
+            phoneChannel = otpState.channel,
+            idVerified = idTelemetry.status == "verified" || idTelemetry.selfieCaptured || existingAccount.idVerified,
+            verifiedDocType = idTelemetry.documentType.name.lowercase(),
+            minAge = minPrefAge.roundToLong(),
+            maxAge = maxPrefAge.roundToLong(),
+            maxDistanceKm = maxDistanceKm,
+            locationPrecision = locationPrecision,
+            reachMode = reachMode,
+            priorityOrder = priorityOrder,
+            targetCountries = selectedCountries,
+            targetSubregions = selectedSubregions,
+            openToAllTraditions = openToAllTraditions,
+            acceptedTraditions = acceptedTraditions,
+            verifiedMembersOnly = verifiedOnly,
+            latitude = latitude,
+            longitude = longitude,
+            cityName = cityName,
+            neighborhoodName = neighborhoodName,
+            covenantAccepted = covenantAccepted,
+            onboardingComplete = true
+        )
+        val updatedProfile = existingProfile.copy(
+            displayName = displayName.trim().ifBlank { "Oryn Member" },
+            age = parsedAge,
+            gender = gender,
+            interestedIn = interestedIn,
+            maritalStatus = lifeChapter,
+            bio = bio.trim(),
+            faith = faithSelection.resolvedTradition(),
+            faithBranch = faithSelection.resolvedBranch(),
+            schoolOfThought = faithSelection.resolvedSchool(),
+            practiceLevel = faithSelection.practiceCadence,
+            dietaryLiving = faithSelection.dietaryLiving,
+            reflectionHabit = faithSelection.reflectionHabit,
+            customFaithWriteIn = faithSelection.customTraditionWriteIn,
+            heightCm = heightCm,
+            fitnessRhythm = fitnessRhythm,
+            heritage = heritage.trim(),
+            primaryNationality = primaryNationalityIso,
+            hometown = hometown.trim(),
+            occupation = occupation.trim(),
+            companyOrStudio = companyOrStudio.trim(),
+            education = education.trim(),
+            almaMater = almaMater.trim(),
+            cityName = cityName,
+            neighborhoodName = neighborhoodName,
+            latitude = latitude,
+            longitude = longitude,
+            lifestyleTags = selectedTags,
+            promptQuestion = promptQuestion,
+            promptAnswer = promptAnswer.trim(),
+            photoUrl = heroPhoto,
+            galleryPhotos = nonEmptyPhotos,
+            phoneVerified = otpState.verified || existingAccount.phoneVerified,
+            photoVerified = nonEmptyPhotos.isNotEmpty(),
+            idVerified = idTelemetry.status == "verified" || idTelemetry.selfieCaptured || existingProfile.idVerified,
+            discoverable = !existingAccount.discreetMode
+        )
+        viewModel.completeOnboarding(updatedAccount, updatedProfile)
+    }
+
     BackHandler(enabled = currentStep > 1) {
+        stepValidationError = null
         currentStep -= 1
     }
 
@@ -174,581 +310,332 @@ fun OnboardingFlowScreen(
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
         ) {
-            // Top Progress Header
+            // Top Bar: matches Profile Setup header on Steps 1-3 and STEP X OF 8 on Steps 4-8
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    if (currentStep > 1) {
-                        IconButton(
-                            onClick = { currentStep -= 1 },
-                            modifier = Modifier.testTag("onboarding_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Previous step",
-                                tint = OrynEspresso
-                            )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (currentStep > 1) {
+                            IconButton(
+                                onClick = {
+                                    stepValidationError = null
+                                    currentStep -= 1
+                                },
+                                modifier = Modifier.testTag("onboarding_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Previous step",
+                                    tint = OrynInk
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
-                    } else {
-                        Spacer(modifier = Modifier.size(48.dp))
+
+                        OrynRibbonEmblem(sizeDp = 28)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = when (currentStep) {
+                                1, 2 -> "Profile Setup"
+                                3 -> "STEP 4 OF 4 • PHOTOS"
+                                else -> "STEP $currentStep OF 8"
+                            },
+                            style = if (currentStep == 3 || currentStep >= 4) {
+                                MaterialTheme.typography.labelSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            color = if (currentStep == 3 || currentStep >= 4) OrynTerracotta else OrynInk
+                        )
                     }
 
-                    Text(
-                        text = "STEP $currentStep OF 5",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OrynTerracotta
-                    )
-
-                    Spacer(modifier = Modifier.size(48.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (currentStep == 3) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.showBanner("Choose a bright, natural solo portrait centered in the circle.")
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.HelpOutline,
+                                    contentDescription = "Framing tips",
+                                    tint = OrynUmber,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { finalizeOnboarding() },
+                            modifier = Modifier.testTag("onboarding_skip_demo_button")
+                        ) {
+                            Text("Skip to Demo", style = MaterialTheme.typography.labelMedium, color = OrynTerracotta)
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = OrynEspresso,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable { finalizeOnboarding() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = "Finish setup",
+                                    tint = OrynCream,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { currentStep / 5f },
-                    color = OrynEspresso,
-                    trackColor = OrynSand,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                )
+                if (currentStep >= 4) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { currentStep / 8f },
+                        color = OrynEspresso,
+                        trackColor = OrynSand,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                }
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
             ) {
                 when (currentStep) {
-                    1 -> {
-                        Text(
-                            text = "Let's start with you.",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = OrynEspresso
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Share the foundational details that shape your story.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OrynUmber
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
+                    1 -> OnboardingPhoneStepView(
+                        otpState = otpState,
+                        phoneAlreadyVerified = existingAccount.phoneVerified,
+                        activity = activity,
+                        onChannelChange = viewModel::updatePhoneChannel,
+                        onUpdatePhoneAndResend = viewModel::updatePhoneAndIssueSandboxOtp,
+                        onSendOtp = { if (activity != null) viewModel.sendPhoneOtp(activity) },
+                        onOtpChange = viewModel::updateOtpCode,
+                        onVerifyAndAdvance = {
+                            viewModel.verifyOtpCode(onVerified = {
+                                stepValidationError = null
+                                currentStep = 2
+                            })
+                        },
+                        onUsePasskey = {
+                            viewModel.showBanner("Passkey verification confirmed for this device")
+                            currentStep = 2
+                        },
+                        onSkipLater = {
+                            stepValidationError = null
+                            currentStep = 2
+                        }
+                    )
 
-                        OrynInputField(
-                            label = "Preferred First Name",
-                            value = displayName,
-                            onValueChange = { displayName = it },
-                            placeholder = "e.g. Maya",
-                            testTag = "onboarding_name_input"
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
+                    2 -> OnboardingIdentityStepView(
+                        telemetry = idTelemetry,
+                        onSelectDocumentType = viewModel::selectIdDocumentType,
+                        onCaptureDocument = viewModel::captureIdScannerSide,
+                        onCaptureSelfie = viewModel::markSelfieVerified,
+                        onToggleLowLightIssue = viewModel::toggleLowLightSimulation,
+                        onContinueToPhotos = {
+                            stepValidationError = null
+                            currentStep = 3
+                        },
+                        onSkipLater = {
+                            stepValidationError = null
+                            currentStep = 3
+                        }
+                    )
 
-                        OrynInputField(
-                            label = "Age (18+)",
-                            value = ageText,
-                            onValueChange = { ageText = it.filter(Char::isDigit).take(2) },
-                            placeholder = "28",
-                            keyboardType = KeyboardType.Number,
-                            testTag = "onboarding_age_input"
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text("Identity", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("Woman", "Man", "Non-binary").forEach { option ->
-                                OrynSelectableChip(
-                                    label = option,
-                                    selected = gender == option,
-                                    onClick = { gender = option }
-                                )
+                    3 -> OnboardingVisualStoryStepView(
+                        slots = photoSlots,
+                        defaultPortraitUrl = defaultPortraitUrl,
+                        onPickPhotoForSlot = { slotIdx ->
+                            pendingPhotoSlotIndex = slotIdx
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onApplyPresetForSlot = { slotIdx, uri, cap ->
+                            photoSlots = photoSlots.map {
+                                if (it.slotIndex == slotIdx) it.copy(url = uri, caption = cap) else it
                             }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text("Marital Status", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("Never Married", "Divorced", "Widowed").forEach { status ->
-                                OrynSelectableChip(
-                                    label = status,
-                                    selected = maritalStatus == status,
-                                    onClick = { maritalStatus = status }
-                                )
+                        },
+                        onCaptionChanged = { slotIdx, cap ->
+                            photoSlots = photoSlots.map {
+                                if (it.slotIndex == slotIdx) it.copy(caption = cap) else it
                             }
+                        },
+                        onSaveAndContinue = {
+                            stepValidationError = null
+                            currentStep = 4
                         }
+                    )
 
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OrynInputField(
-                            label = "Career / Occupation",
-                            value = occupation,
-                            onValueChange = { occupation = it },
-                            placeholder = "e.g. Architectural Designer"
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        OrynInputField(
-                            label = "Education",
-                            value = education,
-                            onValueChange = { education = it },
-                            placeholder = "e.g. Master's Degree"
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        OrynInputField(
-                            label = "Cultural Roots & Heritage",
-                            value = heritage,
-                            onValueChange = { heritage = it },
-                            placeholder = "e.g. British South Asian"
-                        )
-                    }
-
-                    2 -> {
-                        Text(
-                            text = "Secure Phone Verification",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = OrynEspresso
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Oryn uses Firebase Phone OTP checks to keep our sanctuary authentic. Your number stays private.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OrynUmber
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        if (otpState.verified || existingAccount.phoneVerified) {
-                            OrynVerifiedBadge(label = "Phone Number Verified")
-                            Spacer(modifier = Modifier.height(14.dp))
+                    4 -> OnboardingCovenantStepView(
+                        covenantAccepted = covenantAccepted,
+                        onToggleCovenant = {
+                            covenantAccepted = it
+                            stepValidationError = null
                         }
+                    )
 
-                        OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = "Delivery Channel",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OrynEspresso
+                    5 -> OnboardingFaithStepView(
+                        selection = faithSelection,
+                        onSelectionChange = {
+                            faithSelection = it
+                            stepValidationError = null
+                        }
+                    )
+
+                    6 -> OnboardingAboutStepView(
+                        displayName = displayName,
+                        onDisplayNameChange = { displayName = it; stepValidationError = null },
+                        ageText = ageText,
+                        onAgeChange = { ageText = it },
+                        gender = gender,
+                        onGenderChange = { newGender ->
+                            gender = newGender
+                            if (!hasCustomizedInterestedIn) {
+                                interestedIn = defaultInterestedInForGender(newGender)
+                            }
+                        },
+                        lifeChapter = lifeChapter,
+                        onLifeChapterChange = { lifeChapter = it },
+                        heightCm = heightCm,
+                        onHeightChange = { heightCm = it },
+                        fitnessRhythm = fitnessRhythm,
+                        onFitnessChange = { fitnessRhythm = it },
+                        primaryNationalityIso = primaryNationalityIso,
+                        onPrimaryNationalityChange = { primaryNationalityIso = it },
+                        heritage = heritage,
+                        onHeritageChange = { heritage = it },
+                        hometown = hometown,
+                        onHometownChange = { hometown = it },
+                        occupation = occupation,
+                        onOccupationChange = { occupation = it },
+                        companyOrStudio = companyOrStudio,
+                        onCompanyChange = { companyOrStudio = it },
+                        education = education,
+                        onEducationChange = { education = it },
+                        almaMater = almaMater,
+                        onAlmaMaterChange = { almaMater = it },
+                        bio = bio,
+                        onBioChange = { bio = it },
+                        promptQuestion = promptQuestion,
+                        onPromptQuestionChange = { promptQuestion = it },
+                        promptAnswer = promptAnswer,
+                        onPromptAnswerChange = { promptAnswer = it },
+                        selectedTags = selectedTags,
+                        onToggleTag = { tag ->
+                            selectedTags = if (tag in selectedTags) {
+                                selectedTags - tag
+                            } else if (selectedTags.size < 5) {
+                                selectedTags + tag
+                            } else selectedTags
+                        }
+                    )
+
+                    7 -> OnboardingLocationStepView(
+                        latitude = latitude,
+                        longitude = longitude,
+                        cityName = cityName,
+                        neighborhoodName = neighborhoodName,
+                        maxDistanceKm = maxDistanceKm,
+                        locationPrecision = locationPrecision,
+                        reachMode = reachMode,
+                        priorityOrder = priorityOrder,
+                        selectedCountries = selectedCountries,
+                        selectedSubregions = selectedSubregions,
+                        hasLiveMapboxToken = viewModel.mapboxRepository.hasLiveToken(),
+                        staticMapUrl = viewModel.mapboxRepository.buildStaticMapUrl(latitude, longitude, maxDistanceKm),
+                        searchResults = mapboxResults,
+                        isSearching = isSearchingPlaces,
+                        onSearchQuery = viewModel::searchMapboxPlaces,
+                        onSelectPlace = { place ->
+                            latitude = place.latitude
+                            longitude = place.longitude
+                            cityName = place.cityName
+                            neighborhoodName = place.neighborhoodName
+                        },
+                        onRequestGps = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("sms" to "SMS", "whatsapp" to "WhatsApp", "voice" to "Voice Call").forEach { (key, label) ->
-                                        OrynSelectableChip(
-                                            label = label,
-                                            selected = otpState.channel == key,
-                                            onClick = { viewModel.updatePhoneChannel(key) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
+                            )
+                        },
+                        onRadiusChanged = { maxDistanceKm = it },
+                        onCoordinatesPan = { lat, lon -> latitude = lat; longitude = lon },
+                        onPrecisionChanged = { locationPrecision = it },
+                        onReachModeChanged = { reachMode = it },
+                        onPriorityOrderChanged = { priorityOrder = it },
+                        onToggleCountry = { iso ->
+                            selectedCountries = if (iso in selectedCountries) selectedCountries - iso else selectedCountries + iso
+                        },
+                        onToggleSubregion = { sub ->
+                            selectedSubregions = if (sub in selectedSubregions) selectedSubregions - sub else selectedSubregions + sub
+                        }
+                    )
 
-                                Spacer(modifier = Modifier.height(16.dp))
-                                OrynInputField(
-                                    label = "Private Phone Number (Real or Test)",
-                                    value = otpState.phoneNumber,
-                                    onValueChange = viewModel::updatePhoneDraft,
-                                    placeholder = "+1 650-555-3434 or 555-0199",
-                                    keyboardType = KeyboardType.Phone,
-                                    testTag = "phone_number_input"
-                                )
-
-                                val normalizedPreview = remember(otpState.phoneNumber) {
-                                    PhoneNumberFormatter.normalizeToE164(otpState.phoneNumber)
-                                }
-                                if (normalizedPreview != null && normalizedPreview != otpState.phoneNumber.trim()) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "E.164 format: $normalizedPreview",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = OrynTerracotta
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "Quick fake / test numbers",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OrynUmber
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    listOf("+1 650-555-3434", "+44 7700 900123", "555-0199").forEach { sample ->
-                                        OrynSelectableChip(
-                                            label = sample,
-                                            selected = otpState.phoneNumber == sample,
-                                            onClick = { viewModel.updatePhoneDraft(sample) }
-                                        )
-                                    }
-                                    OrynSelectableChip(
-                                        label = if (otpState.allowFakeNumberTesting) "Fake/Test Mode: ON" else "Fake/Test Mode: OFF",
-                                        selected = otpState.allowFakeNumberTesting,
-                                        onClick = { viewModel.setFakeNumberTestingMode(!otpState.allowFakeNumberTesting) },
-                                        modifier = Modifier.testTag("onboarding_fake_mode_chip")
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(12.dp))
-                                OrynOutlinedButton(
-                                    text = when {
-                                        otpState.isSending -> "Sending Code..."
-                                        otpState.countdownSeconds > 0 -> "Resend in ${otpState.countdownSeconds}s"
-                                        otpState.codeSent -> "Resend Verification Code"
-                                        else -> "Send Verification Code"
-                                    },
-                                    enabled = !otpState.isSending && otpState.countdownSeconds == 0 && activity != null,
-                                    leadingIcon = if (otpState.channel == "voice") Icons.Filled.Phone else Icons.Filled.Sms,
-                                    onClick = {
-                                        if (activity != null) viewModel.sendPhoneOtp(activity)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("send_otp_button")
-                                )
-
-                                if (otpState.codeSent) {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    val sandboxHint = otpState.sandboxOtpHint
-                                    if (!sandboxHint.isNullOrBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = OrynLinen,
-                                            border = BorderStroke(1.dp, OrynOutline),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text(
-                                                    text = "Test OTP (Sandbox): $sandboxHint",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = OrynEspresso,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                OrynSelectableChip(
-                                                    label = "Fill $sandboxHint",
-                                                    selected = otpState.otpCode == sandboxHint,
-                                                    onClick = { viewModel.updateOtpCode(sandboxHint) },
-                                                    modifier = Modifier.testTag("onboarding_fill_sandbox_otp_chip")
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                    }
-                                    OrynInputField(
-                                        label = "6-Digit Verification Code",
-                                        value = otpState.otpCode,
-                                        onValueChange = viewModel::updateOtpCode,
-                                        placeholder = sandboxHint ?: "123456",
-                                        keyboardType = KeyboardType.Number,
-                                        testTag = "otp_code_input"
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    OrynPrimaryButton(
-                                        text = "Verify & Confirm Phone",
-                                        isLoading = otpState.isVerifying,
-                                        onClick = { viewModel.verifyOtpCode() },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("verify_otp_button")
-                                    )
-                                } else if (!otpState.verified && !existingAccount.phoneVerified && normalizedPreview != null) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TextButton(
-                                        onClick = {
-                                            viewModel.saveUnverifiedContactPhone { currentStep = 3 }
-                                        },
-                                        enabled = !otpState.isSavingContact,
-                                        modifier = Modifier
-                                            .align(Alignment.CenterHorizontally)
-                                            .testTag("save_unverified_phone_button")
-                                    ) {
-                                        Text(
-                                            text = "Save number without OTP & continue",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = OrynTerracotta
-                                        )
-                                    }
-                                }
-
-                                if (!otpState.errorMessage.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = OrynCrimsonSoft,
-                                        border = BorderStroke(1.dp, OrynCrimson.copy(alpha = 0.2f))
-                                    ) {
-                                        Text(
-                                            text = otpState.errorMessage ?: "",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = OrynCrimson,
-                                            modifier = Modifier.padding(12.dp)
-                                        )
-                                    }
+                    8 -> OnboardingPartnerPrefsStepView(
+                        interestedIn = interestedIn,
+                        onToggleInterestedIn = { opt ->
+                            hasCustomizedInterestedIn = true
+                            interestedIn = if (opt == "Everyone") {
+                                listOf("Everyone")
+                            } else {
+                                val withoutEveryone = interestedIn.filterNot { it == "Everyone" }
+                                if (opt in withoutEveryone) {
+                                    if (withoutEveryone.size > 1) withoutEveryone - opt else withoutEveryone
+                                } else {
+                                    withoutEveryone + opt
                                 }
                             }
-                        }
+                        },
+                        minAge = minPrefAge,
+                        maxAge = maxPrefAge,
+                        onAgeRangeChange = { a, b -> minPrefAge = a; maxPrefAge = b },
+                        openToAllTraditions = openToAllTraditions,
+                        onOpenToAllChange = { openToAllTraditions = it },
+                        acceptedTraditions = acceptedTraditions,
+                        onToggleTradition = { t ->
+                            acceptedTraditions = if (t in acceptedTraditions) acceptedTraditions - t else acceptedTraditions + t
+                        },
+                        verifiedOnly = verifiedOnly,
+                        onVerifiedOnlyChange = { verifiedOnly = it }
+                    )
+                }
 
-                        if (!otpState.verified && !existingAccount.phoneVerified) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            TextButton(
-                                onClick = { currentStep = 3 },
-                                modifier = Modifier
-                                    .align(Alignment.CenterHorizontally)
-                                    .testTag("skip_otp_for_now")
-                            ) {
-                                Text(
-                                    text = "Complete phone verification later in Settings",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = OrynUmber
-                                )
-                            }
-                        }
-                    }
-
-                    3 -> {
+                if (!stepValidationError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = OrynCrimsonSoft,
+                        border = BorderStroke(1.dp, OrynCrimson.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
-                            text = "Your Photo & Voice",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = OrynEspresso
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Choose a clear, warm portrait and share a prompt that invites meaningful conversation.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OrynUmber
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(144.dp)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(OrynLinen)
-                                        .border(1.dp, OrynOutline, RoundedCornerShape(24.dp))
-                                        .clickable {
-                                            photoPickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        }
-                                        .testTag("pick_profile_photo_box"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (photoUriString.isNotBlank()) {
-                                        AsyncImage(
-                                            model = photoUriString,
-                                            contentDescription = "Selected profile portrait",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Icon(
-                                                imageVector = Icons.Filled.AddAPhoto,
-                                                contentDescription = "Select photo",
-                                                tint = OrynTerracotta,
-                                                modifier = Modifier.size(32.dp)
-                                            )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Text(
-                                                text = "Tap to choose photo",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = OrynEspresso
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = "Natural daylight, clear face framing, zero heavy filters.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OrynUmber
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OrynInputField(
-                            label = "About You",
-                            value = bio,
-                            onValueChange = { bio = it.take(450) },
-                            placeholder = "What brings you peace and purpose right now?",
-                            singleLine = false
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text("Prompt Question", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                "Together, we could...",
-                                "My non-negotiable in faith & life...",
-                                "On Sunday mornings, you'll find me..."
-                            ).forEach { q ->
-                                OrynSelectableChip(
-                                    label = q,
-                                    selected = promptQuestion == q,
-                                    onClick = { promptQuestion = q }
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OrynInputField(
-                            label = "Your Prompt Answer",
-                            value = promptAnswer,
-                            onValueChange = { promptAnswer = it.take(350) },
-                            placeholder = "Finding stillness between design deadlines and quiet morning tea.",
-                            singleLine = false
-                        )
-                    }
-
-                    4 -> {
-                        Text(
-                            text = "Faith & Worldview",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = OrynEspresso
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Aligning on core values makes every introduction more intentional.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OrynUmber
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        Text("Primary Faith / Worldview", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("Muslim", "Christian", "Jewish", "Hindu", "Sikh", "Spiritual", "Agnostic", "Other").forEach { f ->
-                                OrynSelectableChip(
-                                    label = f,
-                                    selected = faith == f,
-                                    onClick = { faith = f }
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Text("Observance & Rhythm", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("Practicing Regularly", "Moderate & Growing", "Spiritual & Values-Focused").forEach { level ->
-                                OrynSelectableChip(
-                                    label = level,
-                                    selected = practiceLevel == level,
-                                    onClick = { practiceLevel = level }
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Text("Values & Daily Rhythm (Pick up to 5)", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val tagOptions = listOf(
-                            "Quiet Mornings", "Culinary Arts", "Architecture", "Bookshops",
-                            "Family-Centered", "Tea Rituals", "Nature Walks", "Community Service", "Travel"
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            tagOptions.forEach { tag ->
-                                val isSelected = tag in selectedTags
-                                OrynSelectableChip(
-                                    label = tag,
-                                    selected = isSelected,
-                                    onClick = {
-                                        selectedTags = if (isSelected) {
-                                            selectedTags - tag
-                                        } else if (selectedTags.size < 5) {
-                                            selectedTags + tag
-                                        } else {
-                                            selectedTags
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    5 -> {
-                        Text(
-                            text = "Where are you rooted?",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = OrynEspresso
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Set your Mapbox discovery radius and neighborhood privacy preferences.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = OrynUmber
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        MapboxRadiusPickerCard(
-                            latitude = latitude,
-                            longitude = longitude,
-                            cityName = cityName,
-                            neighborhoodName = neighborhoodName,
-                            radiusKm = maxDistanceKm,
-                            locationPrecision = locationPrecision,
-                            reachMode = reachMode,
-                            hasLiveMapboxToken = viewModel.mapboxRepository.hasLiveToken(),
-                            staticMapUrl = viewModel.mapboxRepository.buildStaticMapUrl(latitude, longitude, maxDistanceKm),
-                            searchResults = mapboxResults,
-                            isSearching = isSearchingPlaces,
-                            onSearchQuery = viewModel::searchMapboxPlaces,
-                            onSelectPlace = { place ->
-                                latitude = place.latitude
-                                longitude = place.longitude
-                                cityName = place.cityName
-                                neighborhoodName = place.neighborhoodName
-                            },
-                            onRequestGps = {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            },
-                            onRadiusChanged = { maxDistanceKm = it },
-                            onCoordinatesPan = { lat, lon ->
-                                latitude = lat
-                                longitude = lon
-                            },
-                            onPrecisionChanged = { locationPrecision = it },
-                            onReachModeChanged = { reachMode = it }
+                            text = stepValidationError ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OrynCrimson,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
@@ -756,120 +643,53 @@ fun OnboardingFlowScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // Sticky Bottom CTA
-            Surface(
-                color = OrynCream,
-                border = BorderStroke(1.dp, OrynOutline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+            // Steps 1-3 have their own PDF-matched inline action buttons inside their scrollable view.
+            // Steps 4-8 use the pinned Continue / Complete My Profile footer.
+            if (currentStep >= 4) {
+                Surface(
+                    color = OrynCream,
+                    border = BorderStroke(1.dp, OrynOutline),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val parsedAge = ageText.toLongOrNull()?.coerceIn(18L, 99L) ?: 28L
-                    if (currentStep < 5) {
-                        val canContinue = when (currentStep) {
-                            1 -> displayName.trim().isNotEmpty()
-                            else -> true
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    ) {
+                        if (currentStep < 8) {
+                            OrynPrimaryButton(
+                                text = "Continue",
+                                onClick = {
+                                    val error = when (currentStep) {
+                                        4 -> if (!covenantAccepted) "Please affirm the Community Covenant to continue." else null
+                                        5 -> faithSelection.validate()
+                                        6 -> if (displayName.trim().isEmpty()) "Please enter your first name." else null
+                                        else -> null
+                                    }
+                                    if (error != null) {
+                                        stepValidationError = error
+                                    } else {
+                                        stepValidationError = null
+                                        currentStep += 1
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("onboarding_continue_button")
+                            )
+                        } else {
+                            OrynPrimaryButton(
+                                text = "Complete My Profile",
+                                isLoading = isSaving,
+                                onClick = { finalizeOnboarding() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("complete_profile_button")
+                            )
                         }
-                        OrynPrimaryButton(
-                            text = "Continue",
-                            enabled = canContinue,
-                            onClick = { currentStep += 1 },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("onboarding_continue_button")
-                        )
-                    } else {
-                        OrynPrimaryButton(
-                            text = "Complete My Profile",
-                            isLoading = isSaving,
-                            onClick = {
-                                val normalizedDraftPhone = PhoneNumberFormatter.normalizeToE164(otpState.phoneNumber).orEmpty()
-                                val updatedAccount = existingAccount.copy(
-                                    phoneNumber = normalizedDraftPhone.ifBlank { existingAccount.phoneNumber },
-                                    phoneVerified = otpState.verified || existingAccount.phoneVerified,
-                                    phoneChannel = otpState.channel,
-                                    maxDistanceKm = maxDistanceKm,
-                                    locationPrecision = locationPrecision,
-                                    reachMode = reachMode,
-                                    latitude = latitude,
-                                    longitude = longitude,
-                                    cityName = cityName,
-                                    neighborhoodName = neighborhoodName,
-                                    onboardingComplete = true
-                                )
-                                val updatedProfile = existingProfile.copy(
-                                    displayName = displayName.trim().ifBlank { "Oryn Member" },
-                                    age = parsedAge,
-                                    gender = gender,
-                                    maritalStatus = maritalStatus,
-                                    bio = bio.trim(),
-                                    faith = faith,
-                                    practiceLevel = practiceLevel,
-                                    heritage = heritage.trim(),
-                                    occupation = occupation.trim(),
-                                    education = education.trim(),
-                                    cityName = cityName,
-                                    neighborhoodName = neighborhoodName,
-                                    latitude = latitude,
-                                    longitude = longitude,
-                                    lifestyleTags = selectedTags,
-                                    promptQuestion = promptQuestion,
-                                    promptAnswer = promptAnswer.trim(),
-                                    photoUrl = photoUriString,
-                                    phoneVerified = otpState.verified || existingAccount.phoneVerified,
-                                    photoVerified = photoUriString.isNotBlank(),
-                                    discoverable = !existingAccount.discreetMode
-                                )
-                                viewModel.completeOnboarding(updatedAccount, updatedProfile)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("complete_profile_button")
-                        )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-fun OrynInputField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String = "",
-    singleLine: Boolean = true,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    testTag: String? = null
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = OrynEspresso
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = OrynMutedTaupe) },
-            singleLine = singleLine,
-            minLines = if (singleLine) 1 else 3,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = OrynEspresso,
-                unfocusedBorderColor = OrynOutline,
-                focusedContainerColor = OrynAlabaster,
-                unfocusedContainerColor = OrynAlabaster
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-        )
     }
 }
