@@ -4,11 +4,13 @@ import android.app.Activity
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.MapboxLocationRepository
 import com.example.data.OrynDemoSeedData
 import com.example.data.OrynRepository
 import com.example.data.PhoneNumberFormatter
 import com.example.data.PhoneVerificationHelper
+import com.example.debug.SyntheticDiscoverBridge
 import com.example.domain.OrynCompatibilityEngine
 import com.example.domain.game.BoardSquare
 import com.example.domain.game.ChessGameState
@@ -29,6 +31,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -64,11 +68,24 @@ data class PhoneOtpUiState(
     val errorMessage: String? = null
 )
 
+enum class VirtualDiscoverPerspective(val label: String) {
+    ACTIVE_PROFILE("Your Profile"),
+    MAYA("Maya (28, Woman)"),
+    OMAR("Omar (30, Man)")
+}
+
 data class DiscoverFeedBundle(
     val account: UserAccount,
     val myProfile: DiscoveryProfile,
+    val perspective: VirtualDiscoverPerspective = VirtualDiscoverPerspective.ACTIVE_PROFILE,
+    val includeSyntheticPool: Boolean = false,
+    val worldwideDiscoveryOverride: Boolean = false,
+    val totalPoolCount: Int = 0,
+    val syntheticMatchCount: Int = 0,
+    val demoMatchCount: Int = 0,
     val candidates: List<DiscoveryProfile>,
-    val incomingLikesByUid: Map<String, ConnectionLike>
+    val incomingLikesByUid: Map<String, ConnectionLike>,
+    val connectedMatchIdByPartner: Map<String, String> = emptyMap()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -130,6 +147,22 @@ class OrynViewModel(
     private val _quizAnswersByMatch = MutableStateFlow<Map<String, Map<String, Int>>>(emptyMap())
     val quizAnswersByMatch: StateFlow<Map<String, Map<String, Int>>> = _quizAnswersByMatch.asStateFlow()
 
+    private val virtualProfilesById: Map<String, DiscoveryProfile> by lazy {
+        val syn = if (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+            SyntheticDiscoverBridge.syntheticDiscoverProfiles()
+        } else {
+            emptyList()
+        }
+        (OrynDemoSeedData.allDemoCandidates() + syn).associateBy { it.userId }
+    }
+    private val discoveredProfilesCache = mutableMapOf<String, DiscoveryProfile>()
+
+    private fun isVirtualCandidateUid(uid: String): Boolean =
+        uid.startsWith("demo_") || SyntheticDiscoverBridge.isSyntheticProfile(uid)
+
+    private fun isVirtualMatchId(matchId: String): Boolean =
+        matchId.startsWith("demo_") || matchId.startsWith("virtual_")
+
     private fun <T> Flow<T>.toUiStateFlow(errorLabel: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
             .catch { error ->
@@ -151,49 +184,149 @@ class OrynViewModel(
 
     val likesState: StateFlow<UiState<List<ConnectionLike>>> =
         if (isLocalSession) _localLikes.toUiStateFlow("Unable to load likes")
-        else repository.observeLikes(initialUserId).toUiStateFlow("Unable to load likes")
+        else combine(repository.observeLikes(initialUserId), _localLikes) { remote, localVirtual ->
+            (localVirtual + remote).distinctBy { it.id }
+                .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        }.toUiStateFlow("Unable to load likes")
 
     val matchesState: StateFlow<UiState<List<MatchThread>>> =
         if (isLocalSession) _localMatches.toUiStateFlow("Unable to load mindful connections")
-        else repository.observeMatches(initialUserId).toUiStateFlow("Unable to load mindful connections")
+        else combine(repository.observeMatches(initialUserId), _localMatches) { remote, localVirtual ->
+            (localVirtual + remote).distinctBy { it.id }
+                .sortedByDescending { it.lastMessageAt ?: it.createdAt ?: Timestamp(0, 0) }
+        }.toUiStateFlow("Unable to load mindful connections")
+
+    private val _includeSyntheticPool = MutableStateFlow(
+        BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+    )
+    private val _virtualPerspective = MutableStateFlow(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+    private val _worldwideDiscoveryOverride = MutableStateFlow(false)
+
+    private val discoverDebugControls = combine(
+        _includeSyntheticPool,
+        _virtualPerspective,
+        _worldwideDiscoveryOverride
+    ) { includeSyn, perspective, worldwide ->
+        Triple(includeSyn, perspective, worldwide)
+    }
+
+    fun setIncludeSyntheticPool(enabled: Boolean) {
+        _includeSyntheticPool.value = enabled && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+    }
+
+    fun selectVirtualPerspective(perspective: VirtualDiscoverPerspective) {
+        _virtualPerspective.value = perspective
+    }
+
+    fun setWorldwideDiscoveryOverride(enabled: Boolean) {
+        _worldwideDiscoveryOverride.value = enabled
+    }
 
     private val rawDiscoverableProfiles: Flow<List<DiscoveryProfile>> =
         if (isLocalSession) _localCandidates
         else repository.observeDiscoverableProfiles(initialUserId)
             .map { live -> (live + OrynDemoSeedData.allDemoCandidates()).distinctBy { it.userId } }
 
+    private val combinedLikesAndMatches: Flow<UiState<Pair<List<ConnectionLike>, List<MatchThread>>>> =
+        combine(likesState, matchesState) { lkState, mState ->
+            when {
+                lkState is UiState.Error -> UiState.Error(lkState.message)
+                mState is UiState.Error -> UiState.Error(mState.message)
+                lkState is UiState.Success && mState is UiState.Success ->
+                    UiState.Success(lkState.data to mState.data)
+                else -> UiState.Loading
+            }
+        }
+
     val discoverBundleState: StateFlow<UiState<DiscoverFeedBundle>> = combine(
         accountState,
         myProfileState,
         rawDiscoverableProfiles,
-        likesState
-    ) { accState, profState, profiles, lkState ->
+        combinedLikesAndMatches,
+        discoverDebugControls
+    ) { accState, profState, profiles, lkMatchState, controls ->
+        val (includeSyn, perspective, worldwideOverride) = controls
         when {
             accState is UiState.Error -> UiState.Error(accState.message)
             profState is UiState.Error -> UiState.Error(profState.message)
-            lkState is UiState.Error -> UiState.Error(lkState.message)
-            accState is UiState.Success && profState is UiState.Success && lkState is UiState.Success -> {
-                val account = accState.data ?: UserAccount(userId = currentUserId, email = seededEmail)
-                val myProfile = profState.data ?: DiscoveryProfile(userId = currentUserId, displayName = seededName)
-                val likes = lkState.data
-                val sentToUids = likes.filter { it.fromUid == account.userId }.map { it.toUid }.toSet()
+            lkMatchState is UiState.Error -> UiState.Error(lkMatchState.message)
+            accState is UiState.Success && profState is UiState.Success && lkMatchState is UiState.Success -> {
+                val baseAccount = accState.data ?: UserAccount(userId = currentUserId, email = seededEmail)
+                val baseProfile = profState.data ?: DiscoveryProfile(userId = currentUserId, displayName = seededName)
+
+                val (perspectiveAccount, myProfile) = when (perspective) {
+                    VirtualDiscoverPerspective.ACTIVE_PROFILE -> baseAccount to baseProfile
+                    VirtualDiscoverPerspective.MAYA -> {
+                        val p = OrynDemoSeedData.mayaProfile()
+                        OrynDemoSeedData.demoAccountFor(DemoPersona.MAYA, p) to p
+                    }
+                    VirtualDiscoverPerspective.OMAR -> {
+                        val p = OrynDemoSeedData.omarProfile()
+                        OrynDemoSeedData.demoAccountFor(DemoPersona.OMAR, p) to p
+                    }
+                }
+                val account = if (worldwideOverride) {
+                    perspectiveAccount.copy(reachMode = "worldwide")
+                } else {
+                    perspectiveAccount
+                }
+
+                val isViewingOwnPerspective =
+                    perspective == VirtualDiscoverPerspective.ACTIVE_PROFILE ||
+                        baseProfile.userId == myProfile.userId
+
+                val (allLikes, allMatches) = lkMatchState.data
+                val likes = if (isViewingOwnPerspective) {
+                    allLikes
+                } else {
+                    OrynDemoSeedData.seededLikesFor(myProfile.userId, myProfile)
+                }
+                val sentToUids = likes
+                    .filter { it.fromUid == account.userId && it.status == "pending" }
+                    .map { it.toUid }
+                    .toSet()
+                val connectedMap = allMatches
+                    .filter { myProfile.userId in it.participantUids && !it.closedWithKindness }
+                    .associateBy { it.partnerUid(myProfile.userId) }
+                    .mapValues { it.value.id }
                 val incomingPendingMap = likes
                     .filter { it.toUid == account.userId && it.status == "pending" }
                     .associateBy { it.fromUid }
-                val excluded = account.passedUids.toSet() + sentToUids
-                val ranked = OrynCompatibilityEngine.filterAndRank(account, myProfile, profiles, excluded)
+                val excluded = if (isViewingOwnPerspective) {
+                    account.passedUids.toSet() + sentToUids
+                } else {
+                    sentToUids
+                }
+
+                val syntheticPool = if (includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+                    SyntheticDiscoverBridge.syntheticDiscoverProfiles()
+                } else {
+                    emptyList()
+                }
+                val mergedPool = (profiles + syntheticPool).distinctBy { it.userId }
+                val ranked = OrynCompatibilityEngine.filterAndRank(account, myProfile, mergedPool, excluded)
+                val syntheticMatchCount = ranked.count { SyntheticDiscoverBridge.isSyntheticProfile(it.userId) }
+
                 UiState.Success(
                     DiscoverFeedBundle(
                         account = account,
                         myProfile = myProfile,
+                        perspective = perspective,
+                        includeSyntheticPool = includeSyn && SyntheticDiscoverBridge.IS_AVAILABLE,
+                        worldwideDiscoveryOverride = worldwideOverride,
+                        totalPoolCount = mergedPool.size,
+                        syntheticMatchCount = syntheticMatchCount,
+                        demoMatchCount = (ranked.size - syntheticMatchCount).coerceAtLeast(0),
                         candidates = ranked,
-                        incomingLikesByUid = incomingPendingMap
+                        incomingLikesByUid = incomingPendingMap,
+                        connectedMatchIdByPartner = connectedMap
                     )
                 )
             }
             else -> UiState.Loading
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
     private val _activeMatchId = MutableStateFlow<String?>(null)
     val activeMatchId: StateFlow<String?> = _activeMatchId.asStateFlow()
@@ -202,7 +335,7 @@ class OrynViewModel(
         .flatMapLatest { matchId ->
             if (matchId.isNullOrBlank()) {
                 flowOf(UiState.Success(emptyList()))
-            } else if (isLocalSession || matchId.startsWith("demo_")) {
+            } else if (isLocalSession || isVirtualMatchId(matchId)) {
                 _localMessagesByMatch.map { UiState.Success(it[matchId].orEmpty()) }
             } else {
                 repository.observeMessages(matchId, currentUserId)
@@ -226,6 +359,9 @@ class OrynViewModel(
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
+
+    private val _bannerActionMatchId = MutableStateFlow<String?>(null)
+    val bannerActionMatchId: StateFlow<String?> = _bannerActionMatchId.asStateFlow()
 
     private var countdownJob: Job? = null
 
@@ -328,7 +464,10 @@ class OrynViewModel(
         _bannerMessage.value = "Switched interactive demo to ${persona.displayLabel}"
     }
 
-    fun clearBanner() { _bannerMessage.value = null }
+    fun clearBanner() {
+        _bannerMessage.value = null
+        _bannerActionMatchId.value = null
+    }
 
     fun openMatchChat(matchId: String?) {
         _activeMatchId.value = matchId
@@ -673,18 +812,23 @@ class OrynViewModel(
         interactionType: String = "prompt_reply",
         promptQuestion: String = targetProfile.promptQuestion,
         targetPhotoCaption: String = "",
-        incomingLike: ConnectionLike? = null
+        incomingLike: ConnectionLike? = null,
+        responseDelayMs: Long = 650L
     ) {
-        if (isLocalSession) {
+        discoveredProfilesCache[targetProfile.userId] = targetProfile
+        if (isLocalSession || isVirtualCandidateUid(targetProfile.userId)) {
             if (incomingLike != null) {
                 respondToIncomingLike(incomingLike, accept = true, myProfile = myProfile)
                 return
             }
+            val senderUid = currentUserId
+            val likeId = "${senderUid}__${targetProfile.userId}"
+            val cleanNote = note.trim()
             val newLike = ConnectionLike(
-                id = "${currentUserId}_${targetProfile.userId}_${System.currentTimeMillis()}",
-                fromUid = currentUserId,
+                id = likeId,
+                fromUid = senderUid,
                 toUid = targetProfile.userId,
-                participantUids = listOf(currentUserId, targetProfile.userId),
+                participantUids = listOf(senderUid, targetProfile.userId),
                 fromDisplayName = myProfile.displayName,
                 fromAge = myProfile.age,
                 fromCity = myProfile.cityName,
@@ -694,14 +838,93 @@ class OrynViewModel(
                 toDisplayName = targetProfile.displayName,
                 toPhotoUrl = targetProfile.photoUrl,
                 interactionType = interactionType,
-                note = note,
+                note = cleanNote,
                 promptQuestion = promptQuestion,
                 targetPhotoCaption = targetPhotoCaption,
                 status = "pending",
                 createdAt = Timestamp(Date())
             )
-            _localLikes.update { listOf(newLike) + it }
-            _bannerMessage.value = "Thoughtful note sent to ${targetProfile.displayName}"
+            _localLikes.update { cur ->
+                listOf(newLike) + cur.filterNot { it.id == likeId }
+            }
+            _bannerActionMatchId.value = null
+            _bannerMessage.value = "Thoughtful note sent to ${targetProfile.displayName}..."
+
+            viewModelScope.launch {
+                if (responseDelayMs > 0L) delay(responseDelayMs)
+                val now = Timestamp(Date())
+                val matchId = "virtual_${senderUid}__${targetProfile.userId}"
+                val replyText = buildFakeConnectionOpeningReply(
+                    target = targetProfile,
+                    seeker = myProfile,
+                    openingNote = cleanNote,
+                    interactionType = interactionType,
+                    promptQuestion = promptQuestion,
+                    targetPhotoCaption = targetPhotoCaption
+                )
+
+                _localLikes.update { cur ->
+                    cur.map { if (it.id == likeId) it.copy(status = "accepted", updatedAt = now) else it }
+                }
+
+                val existingMatch = _localMatches.value.firstOrNull { it.id == matchId }
+                if (existingMatch == null) {
+                    val newMatch = MatchThread(
+                        id = matchId,
+                        participantUids = listOf(senderUid, targetProfile.userId),
+                        createdByUid = senderUid,
+                        userAId = senderUid,
+                        userAName = myProfile.displayName.ifBlank { "Oryn Member" },
+                        userAPhoto = myProfile.photoUrl,
+                        userBId = targetProfile.userId,
+                        userBName = targetProfile.displayName,
+                        userBPhoto = targetProfile.photoUrl,
+                        icebreakerPrompt = promptQuestion.ifBlank { targetPhotoCaption },
+                        icebreakerNote = cleanNote,
+                        lastMessage = replyText,
+                        lastSenderUid = targetProfile.userId,
+                        unreadCount = 1,
+                        activeGameType = "chess",
+                        activeGameStatus = "invited",
+                        lastMessageAt = now,
+                        createdAt = now
+                    )
+                    _localMatches.update { cur -> listOf(newMatch) + cur }
+                }
+
+                val initialMsgs = buildList {
+                    if (cleanNote.isNotBlank()) {
+                        add(
+                            ChatMessage(
+                                id = "msg_out_${System.currentTimeMillis()}",
+                                senderUid = senderUid,
+                                participantUids = listOf(senderUid, targetProfile.userId),
+                                text = cleanNote,
+                                messageType = interactionType,
+                                createdAt = now
+                            )
+                        )
+                    }
+                    add(
+                        ChatMessage(
+                            id = "msg_in_${System.currentTimeMillis() + 1}",
+                            senderUid = targetProfile.userId,
+                            participantUids = listOf(senderUid, targetProfile.userId),
+                            text = replyText,
+                            messageType = "text",
+                            createdAt = Timestamp(Date(now.toDate().time + 500L))
+                        )
+                    )
+                }
+                _localMessagesByMatch.update { cur ->
+                    if (cur.containsKey(matchId)) cur else cur + (matchId to initialMsgs)
+                }
+                if (!_chessByMatch.value.containsKey(matchId)) {
+                    _chessByMatch.update { it + (matchId to ChessGameState()) }
+                }
+                _bannerActionMatchId.value = matchId
+                _bannerMessage.value = "${targetProfile.displayName} connected back & replied!"
+            }
             return
         }
         viewModelScope.launch {
@@ -713,18 +936,32 @@ class OrynViewModel(
     }
 
     fun respondToIncomingLike(like: ConnectionLike, accept: Boolean, myProfile: DiscoveryProfile) {
-        if (isLocalSession) {
+        if (isLocalSession || isVirtualCandidateUid(like.fromUid)) {
             _localLikes.update { likes ->
                 likes.map { if (it.id == like.id) it.copy(status = if (accept) "accepted" else "passed") else it }
             }
             if (accept) {
-                val matchId = "demo_match_${like.fromUid}_${myProfile.userId}"
+                val senderUid = currentUserId
+                val matchId = "virtual_${senderUid}__${like.fromUid}"
                 val now = Timestamp(Date())
+                val partner = virtualProfilesById[like.fromUid] ?: discoveredProfilesCache[like.fromUid]
+                val greeting = buildFakeConnectionOpeningReply(
+                    target = partner ?: DiscoveryProfile(
+                        userId = like.fromUid,
+                        displayName = like.fromDisplayName,
+                        cityName = like.fromCity
+                    ),
+                    seeker = myProfile,
+                    openingNote = like.note,
+                    interactionType = like.interactionType,
+                    promptQuestion = like.promptQuestion,
+                    targetPhotoCaption = like.targetPhotoCaption
+                )
                 val newMatch = MatchThread(
                     id = matchId,
-                    participantUids = listOf(myProfile.userId, like.fromUid),
-                    createdByUid = myProfile.userId,
-                    userAId = myProfile.userId,
+                    participantUids = listOf(senderUid, like.fromUid),
+                    createdByUid = senderUid,
+                    userAId = senderUid,
                     userAName = myProfile.displayName,
                     userAPhoto = myProfile.photoUrl,
                     userBId = like.fromUid,
@@ -732,28 +969,51 @@ class OrynViewModel(
                     userBPhoto = like.fromPhotoUrl,
                     icebreakerPrompt = like.promptQuestion.ifBlank { like.targetPhotoCaption },
                     icebreakerNote = like.note,
-                    lastMessage = like.note.ifBlank { "You connected with intention!" },
+                    lastMessage = greeting,
                     lastSenderUid = like.fromUid,
+                    unreadCount = 1,
                     lastMessageAt = now,
                     createdAt = now
                 )
-                _localMatches.update { listOf(newMatch) + it }
-                if (like.note.isNotBlank()) {
-                    _localMessagesByMatch.update { cur ->
-                        cur + (matchId to listOf(
+                _localMatches.update { cur ->
+                    listOf(newMatch) + cur.filterNot { it.id == matchId }
+                }
+                _localMessagesByMatch.update { cur ->
+                    val msgs = buildList {
+                        if (like.note.isNotBlank()) {
+                            add(
+                                ChatMessage(
+                                    id = "msg_${System.currentTimeMillis()}",
+                                    senderUid = like.fromUid,
+                                    participantUids = newMatch.participantUids,
+                                    text = like.note,
+                                    messageType = "prompt_reply",
+                                    createdAt = now
+                                )
+                            )
+                        }
+                        add(
                             ChatMessage(
-                                id = "msg_${System.currentTimeMillis()}",
+                                id = "msg_greet_${System.currentTimeMillis() + 1}",
                                 senderUid = like.fromUid,
                                 participantUids = newMatch.participantUids,
-                                text = like.note,
-                                messageType = "prompt_reply",
-                                createdAt = now
+                                text = greeting,
+                                messageType = "text",
+                                createdAt = Timestamp(Date(now.toDate().time + 300L))
                             )
-                        ))
+                        )
                     }
+                    cur + (matchId to msgs)
                 }
+                if (!_chessByMatch.value.containsKey(matchId)) {
+                    _chessByMatch.update { it + (matchId to ChessGameState()) }
+                }
+                _bannerActionMatchId.value = matchId
+                _bannerMessage.value = "Connected with ${like.fromDisplayName}!"
+            } else {
+                _bannerActionMatchId.value = null
+                _bannerMessage.value = "Passed thoughtfully"
             }
-            _bannerMessage.value = if (accept) "Connected with ${like.fromDisplayName}" else "Passed thoughtfully"
             return
         }
         viewModelScope.launch {
@@ -768,11 +1028,12 @@ class OrynViewModel(
         text: String,
         messageType: String = "text",
         audioDurationSeconds: Int = 0,
-        onSent: () -> Unit = {}
+        onSent: () -> Unit = {},
+        responseDelayMs: Long = 850L
     ) {
         val cleanText = text.trim()
         if (cleanText.isEmpty()) return
-        if (isLocalSession || match.id.startsWith("demo_")) {
+        if (isLocalSession || isVirtualMatchId(match.id)) {
             val now = Timestamp(Date())
             val waveform = if (messageType == "voice_note") listOf(0.35f, 0.7f, 0.9f, 0.5f, 0.8f, 0.6f, 0.75f, 0.4f, 0.65f, 0.5f) else emptyList()
             val msg = ChatMessage(
@@ -790,7 +1051,7 @@ class OrynViewModel(
                 list.map { if (it.id == match.id) it.copy(lastMessage = cleanText, lastSenderUid = currentUserId, lastMessageAt = now) else it }
             }
             onSent()
-            simulatePartnerFollowUp(match, cleanText, messageType)
+            simulatePartnerFollowUp(match, cleanText, messageType, responseDelayMs)
             return
         }
         viewModelScope.launch {
@@ -800,15 +1061,63 @@ class OrynViewModel(
         }
     }
 
-    private fun simulatePartnerFollowUp(match: MatchThread, userText: String, messageType: String) {
+    private fun buildFakeConnectionOpeningReply(
+        target: DiscoveryProfile,
+        seeker: DiscoveryProfile,
+        openingNote: String,
+        interactionType: String,
+        promptQuestion: String,
+        targetPhotoCaption: String
+    ): String {
+        val place = listOf(target.neighborhoodName, target.cityName)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(", ")
+            .ifBlank { "London" }
+        val hobby = target.lifestyleTags.firstOrNull().orEmpty().ifBlank { "quiet walks" }
+        val job = target.occupation.ifBlank { "studio work" }
+        val seekerName = seeker.displayName.ifBlank { "there" }
+
+        return when {
+            interactionType == "photo_comment" && targetPhotoCaption.isNotBlank() ->
+                "Hi $seekerName! Glad my \"$targetPhotoCaption\" photo caught your eye — greetings from $place. What drew you to Oryn?"
+            openingNote.isNotBlank() ->
+                "Hi $seekerName, thank you for your thoughtful note! Balancing $job in $place with $hobby keeps life grounded. How has your week been?"
+            promptQuestion.isNotBlank() ->
+                "Hi $seekerName! Really appreciate you connecting over \"${promptQuestion.take(60)}\" from $place — excited to chat more."
+            else ->
+                "Salaam / Hi $seekerName! Thanks for reaching out — always happy to meet someone thoughtful near $place who enjoys $hobby."
+        }
+    }
+
+    private fun simulatePartnerFollowUp(
+        match: MatchThread,
+        userText: String,
+        messageType: String,
+        responseDelayMs: Long = 850L
+    ) {
         if (match.closedWithKindness) return
         viewModelScope.launch {
-            delay(850L)
+            if (responseDelayMs > 0L) delay(responseDelayMs)
             val partnerUid = match.partnerUid(currentUserId)
             val partnerName = match.partnerName(currentUserId)
-            val replyText = when (messageType) {
-                "voice_note" -> "Just listened to your voice note — your warmth came right through! Let's talk soon."
-                "call_invite" -> "I'd love a mindful 15-minute call this week. Let's pick an evening."
+            val partner = discoveredProfilesCache[partnerUid] ?: virtualProfilesById[partnerUid]
+            val lower = userText.lowercase()
+            val place = partner?.neighborhoodName?.ifBlank { partner.cityName } ?: "London"
+            val tag = partner?.lifestyleTags?.firstOrNull() ?: "mindful walks"
+            val job = partner?.occupation?.ifBlank { "creative work" } ?: "creative work"
+
+            val replyText = when {
+                messageType == "voice_note" ->
+                    "Just listened to your voice note! It feels so warm hearing from you — greetings from $place."
+                messageType == "call_invite" ->
+                    "A calm 15-minute Mindful Call sounds wonderful. Most evenings after $job work well for me — what day suits you?"
+                partner != null && ("?" in userText || "how" in lower || "what" in lower || "where" in lower) ->
+                    "Great question! Lately in $place I've been immersed in $job and $tag (${partner.faithHierarchyLabel()}). What's been inspiring your week?"
+                partner != null && partner.lifestyleTags.any { it.lowercase() in lower } ->
+                    "Yes! ${partner.lifestyleTags.first { it.lowercase() in lower }} is genuinely one of my favorite ways to unwind around $place."
+                partner != null ->
+                    "That resonates deeply! Between $job and $tag here in $place, I value unhurried conversations like this. Want to try a quick Chess move or Values Quiz?"
                 else -> OrynDemoSeedData.generateSimulatedPartnerReply(partnerName, userText)
             }
             val now = Timestamp(Date())
@@ -829,7 +1138,9 @@ class OrynViewModel(
 
     fun makeChessMove(match: MatchThread, from: BoardSquare, to: BoardSquare) {
         val currentState = _chessByMatch.value[match.id] ?: ChessGameState()
-        val myName = (_localProfile.value?.displayName ?: "You")
+        val myName = _localProfile.value?.displayName
+            ?: (myProfileState.value as? UiState.Success)?.data?.displayName
+            ?: seededName
         val updated = OrynChessEngine.applyMove(currentState, from, to, myName) ?: return
         _chessByMatch.update { it + (match.id to updated) }
         _localMatches.update { list ->
@@ -881,6 +1192,7 @@ class OrynViewModel(
                 ) else it
             }
         }
+        _bannerActionMatchId.value = null
         _bannerMessage.value = "Sent respectful Kind Closure to ${match.partnerName(currentUserId)}"
     }
 }

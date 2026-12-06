@@ -182,7 +182,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `everyone preference includes both women and men`() {
+  fun `non-binary profile produces zero matches under strict Man-Woman bipartition`() {
     val openProfile = DiscoveryProfile(
       userId = "custom_open_1",
       displayName = "Alex",
@@ -199,7 +199,43 @@ class ExampleRobolectricTest {
       candidates = OrynDemoSeedData.allDemoCandidates(),
       excludedUids = emptySet()
     )
-    assertTrue(ranked.any { it.gender == "Woman" })
-    assertTrue(ranked.any { it.gender == "Man" })
+    assertTrue(ranked.isEmpty())
+  }
+
+  @Test
+  fun `rule based genderMatch returns 1 only for strict Man-Woman pairs and 0 otherwise`() {
+    assertEquals(1, OrynCompatibilityEngine.genderMatch("Man", "Woman"))
+    assertEquals(1, OrynCompatibilityEngine.genderMatch("Woman", "Man"))
+    assertEquals(1, OrynCompatibilityEngine.genderMatch(" man ", "WOMAN"))
+
+    assertEquals(0, OrynCompatibilityEngine.genderMatch("Non-binary", "Woman"))
+    assertEquals(0, OrynCompatibilityEngine.genderMatch("Man", "Man"))
+    assertEquals(0, OrynCompatibilityEngine.genderMatch("Woman", "Woman"))
+    assertEquals(0, OrynCompatibilityEngine.genderMatch(" woman ", "Woman"))
+    assertEquals(0, OrynCompatibilityEngine.genderMatch("", "Woman"))
+    assertEquals(0, OrynCompatibilityEngine.genderMatch("Man", "  "))
+  }
+
+  @Test
+  fun `isGenderCompatible rejects Everyone and enforces strict binary preference`() {
+    val manWithEveryone = DiscoveryProfile(
+      userId = "man_everyone",
+      gender = "Man",
+      interestedIn = listOf("Everyone")
+    )
+    val manSeekingWoman = DiscoveryProfile(
+      userId = "man_woman",
+      gender = "Man",
+      interestedIn = listOf("Woman")
+    )
+    val womanCandidate = DiscoveryProfile(userId = "w1", gender = "Woman")
+    val manCandidate = DiscoveryProfile(userId = "m1", gender = "Man")
+
+    assertEquals(1, OrynCompatibilityEngine.genderMatch(manWithEveryone, womanCandidate))
+    assertEquals(0, OrynCompatibilityEngine.genderMatch(manWithEveryone, manCandidate))
+    assertTrue(!OrynCompatibilityEngine.isGenderCompatible(manWithEveryone, womanCandidate))
+    assertTrue(!OrynCompatibilityEngine.isGenderCompatible(manWithEveryone, manCandidate))
+    assertTrue(OrynCompatibilityEngine.isGenderCompatible(manSeekingWoman, womanCandidate))
+    assertTrue(!OrynCompatibilityEngine.isGenderCompatible(manSeekingWoman, manCandidate))
   }
 }

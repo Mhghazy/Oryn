@@ -107,6 +107,7 @@ data class UserAccount(
     val covenantAccepted: Boolean = true,
     val onboardingComplete: Boolean = false,
     val passedUids: List<String> = emptyList(),
+    val blockedUids: List<String> = emptyList(),
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -130,6 +131,7 @@ data class UserAccount(
             "cityName" to cityName.take(100),
             "onboardingComplete" to onboardingComplete,
             "passedUids" to passedUids.take(100),
+            "blockedUids" to blockedUids.take(100),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -233,7 +235,11 @@ data class DiscoveryProfile(
             "userId" to userId,
             "displayName" to displayName.ifBlank { "Oryn Member" }.take(60),
             "age" to age.coerceIn(18L, 99L),
-            "gender" to gender.ifBlank { "Prefer not to say" }.take(40),
+            "gender" to when (gender.trim().lowercase()) {
+                "man" -> "Man"
+                "woman" -> "Woman"
+                else -> "Woman"
+            },
             "interestedIn" to resolvedInterestedIn.take(4),
             "faith" to faith.ifBlank { "Spiritual" }.take(60),
             "cityName" to cityName.ifBlank { "London" }.take(100),
@@ -268,7 +274,7 @@ data class DiscoveryProfile(
 fun defaultInterestedInForGender(gender: String): List<String> = when (gender.trim().lowercase()) {
     "man" -> listOf("Woman")
     "woman" -> listOf("Man")
-    else -> listOf("Everyone")
+    else -> emptyList()
 }
 
 @Keep

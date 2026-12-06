@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -31,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
@@ -81,11 +85,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.BuildConfig
+import com.example.debug.SyntheticDiscoverBridge
 import com.example.domain.CompatibilityEvaluation
 import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.PhotoStorySlot
 import com.example.domain.model.UiState
+import com.example.ui.components.DiscoverAllMatchRowCard
+import com.example.ui.components.DiscoverVirtualMatchBar
 import com.example.ui.components.OrynEditorialCard
 import com.example.ui.components.OrynOutlinedButton
 import com.example.ui.components.OrynPrimaryButton
@@ -108,6 +117,7 @@ import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.DiscoverFeedBundle
 import com.example.ui.viewmodel.OrynViewModel
+import com.example.ui.viewmodel.VirtualDiscoverPerspective
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -122,11 +132,17 @@ private data class NoteReplyContext(
 @Composable
 fun DiscoverScreen(
     viewModel: OrynViewModel,
-    onOpenPreferences: () -> Unit
+    onOpenPreferences: () -> Unit,
+    onOpenMatchChat: (String) -> Unit = {}
 ) {
     val state by viewModel.discoverBundleState.collectAsStateWithLifecycle()
     var replyContext by remember { mutableStateOf<NoteReplyContext?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+    var showAllMatchesList by remember {
+        mutableStateOf(BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)
+    }
+    var selectedCandidateId by remember { mutableStateOf<String?>(null) }
+    var quickListPhotoViewerProfile by remember { mutableStateOf<DiscoveryProfile?>(null) }
 
     Column(
         modifier = Modifier
@@ -205,9 +221,37 @@ fun DiscoverScreen(
 
             is UiState.Success -> {
                 val bundle: DiscoverFeedBundle = current.data
-                val candidate = bundle.candidates.firstOrNull()
+                val isDebugVirtualBarVisible =
+                    BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+                val candidate = remember(bundle.candidates, selectedCandidateId) {
+                    bundle.candidates.firstOrNull { it.userId == selectedCandidateId }
+                        ?: bundle.candidates.firstOrNull()
+                }
+                val isPreviewingOtherVirtual =
+                    bundle.perspective != VirtualDiscoverPerspective.ACTIVE_PROFILE
 
-                if (candidate == null) {
+                DiscoverVirtualMatchBar(
+                    bundle = bundle,
+                    showAllMatchesList = showAllMatchesList,
+                    showDebugControls = isDebugVirtualBarVisible,
+                    onToggleViewMode = { allMode ->
+                        showAllMatchesList = allMode
+                        if (allMode) selectedCandidateId = null
+                    },
+                    onSelectPerspective = { perspective ->
+                        selectedCandidateId = null
+                        viewModel.selectVirtualPerspective(perspective)
+                    },
+                    onToggleSyntheticPool = { enabled ->
+                        selectedCandidateId = null
+                        viewModel.setIncludeSyntheticPool(enabled)
+                    },
+                    onToggleWorldwide = { enabled ->
+                        viewModel.setWorldwideDiscoveryOverride(enabled)
+                    }
+                )
+
+                if (bundle.candidates.isEmpty() || candidate == null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -234,7 +278,7 @@ fun DiscoverScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "No additional suggested introductions match your ${bundle.account.maxDistanceKm} km ${bundle.account.reachMode} scope right now. Expand your Privacy Halo or switch to Worldwide.",
+                                    text = "No additional suggested introductions match ${bundle.myProfile.displayName} within ${bundle.account.maxDistanceKm} km ${bundle.account.reachMode} scope right now. Expand your Privacy Halo or switch to Worldwide.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = OrynUmber,
                                     textAlign = TextAlign.Center
@@ -248,14 +292,114 @@ fun DiscoverScreen(
                             }
                         }
                     }
+                } else if (showAllMatchesList) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("discover_all_matches_list"),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(bundle.candidates, key = { it.userId }) { item ->
+                            val distKm = remember(item.userId, bundle.account.latitude, bundle.account.longitude) {
+                                item.distanceKmFrom(
+                                    bundle.account.latitude,
+                                    bundle.account.longitude
+                                )
+                            }
+                            val eval = remember(item.userId, bundle.myProfile, bundle.account) {
+                                OrynCompatibilityEngine.evaluate(
+                                    bundle.account,
+                                    bundle.myProfile,
+                                    item
+                                )
+                            }
+                            val gm = remember(item.userId, bundle.myProfile.gender) {
+                                OrynCompatibilityEngine.genderMatch(bundle.myProfile, item)
+                            }
+                            val likedFirst = bundle.incomingLikesByUid.containsKey(item.userId)
+                            val connectedMatchId = bundle.connectedMatchIdByPartner[item.userId]
+                            val rowConnectLabel = when {
+                                isPreviewingOtherVirtual && viewModel.isLocalSession ->
+                                    "As ${bundle.myProfile.displayName}"
+                                isPreviewingOtherVirtual -> "Your Profile"
+                                likedFirst -> "Accept & Connect"
+                                else -> "Connect"
+                            }
+                            DiscoverAllMatchRowCard(
+                                profile = item,
+                                distanceKm = distKm,
+                                genderMatch = gm,
+                                evaluation = eval,
+                                likedYouFirst = likedFirst,
+                                connectedMatchId = connectedMatchId,
+                                connectActionLabel = rowConnectLabel,
+                                onOpenFullCard = {
+                                    selectedCandidateId = item.userId
+                                    showAllMatchesList = false
+                                },
+                                onOpenPhotos = {
+                                    quickListPhotoViewerProfile = item
+                                },
+                                onQuickConnect = {
+                                    if (isPreviewingOtherVirtual) {
+                                        if (viewModel.isLocalSession) {
+                                            val persona = when (bundle.perspective) {
+                                                VirtualDiscoverPerspective.MAYA -> DemoPersona.MAYA
+                                                VirtualDiscoverPerspective.OMAR -> DemoPersona.OMAR
+                                                VirtualDiscoverPerspective.ACTIVE_PROFILE -> DemoPersona.CUSTOM
+                                            }
+                                            viewModel.switchDemoPersona(persona)
+                                            viewModel.selectVirtualPerspective(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+                                            noteDraft = ""
+                                            replyContext = NoteReplyContext(
+                                                target = item,
+                                                interactionType = "card_like",
+                                                promptQuestion = item.promptQuestion
+                                            )
+                                        } else {
+                                            viewModel.showBanner("Switch perspective to Your Profile to connect with ${item.displayName}.")
+                                        }
+                                    } else {
+                                        val incoming = bundle.incomingLikesByUid[item.userId]
+                                        if (incoming != null) {
+                                            viewModel.connectWithIntention(
+                                                myProfile = bundle.myProfile,
+                                                targetProfile = item,
+                                                note = "",
+                                                incomingLike = incoming
+                                            )
+                                        } else {
+                                            noteDraft = ""
+                                            replyContext = NoteReplyContext(
+                                                target = item,
+                                                interactionType = "card_like",
+                                                promptQuestion = item.promptQuestion
+                                            )
+                                        }
+                                    }
+                                },
+                                onOpenConnectedChat = { matchId ->
+                                    onOpenMatchChat(matchId)
+                                }
+                            )
+                        }
+                    }
                 } else {
                     val distanceKm = candidate.distanceKmFrom(
                         bundle.account.latitude,
                         bundle.account.longitude
                     )
                     val incomingLike = bundle.incomingLikesByUid[candidate.userId]
+                    val connectedMatchId = bundle.connectedMatchIdByPartner[candidate.userId]
                     val evaluation = remember(candidate.userId, bundle.myProfile, bundle.account) {
                         OrynCompatibilityEngine.evaluate(bundle.account, bundle.myProfile, candidate)
+                    }
+                    if (selectedCandidateId != null) {
+                        BackHandler {
+                            selectedCandidateId = null
+                            showAllMatchesList = true
+                        }
                     }
 
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -265,26 +409,100 @@ fun DiscoverScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp)
                         ) {
+                            if (selectedCandidateId != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = OrynLinen,
+                                    border = BorderStroke(1.dp, OrynOutline),
+                                    modifier = Modifier
+                                        .padding(bottom = 10.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            selectedCandidateId = null
+                                            showAllMatchesList = true
+                                        }
+                                        .testTag("discover_back_to_all_matches")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = null,
+                                            tint = OrynEspresso,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Back to all ${bundle.candidates.size} matching users",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = OrynEspresso
+                                        )
+                                    }
+                                }
+                            }
+
                             DiscoveryProfileCard(
                                 profile = candidate,
                                 distanceKm = distanceKm,
                                 evaluation = evaluation,
                                 likedYouFirst = incomingLike != null,
                                 onReplyToPrompt = { question ->
-                                    noteDraft = ""
-                                    replyContext = NoteReplyContext(
-                                        target = candidate,
-                                        interactionType = "prompt_reply",
-                                        promptQuestion = question
-                                    )
+                                    if (isPreviewingOtherVirtual) {
+                                        if (viewModel.isLocalSession) {
+                                            val persona = when (bundle.perspective) {
+                                                VirtualDiscoverPerspective.MAYA -> DemoPersona.MAYA
+                                                VirtualDiscoverPerspective.OMAR -> DemoPersona.OMAR
+                                                VirtualDiscoverPerspective.ACTIVE_PROFILE -> DemoPersona.CUSTOM
+                                            }
+                                            viewModel.switchDemoPersona(persona)
+                                            viewModel.selectVirtualPerspective(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+                                            noteDraft = ""
+                                            replyContext = NoteReplyContext(
+                                                target = candidate,
+                                                interactionType = "prompt_reply",
+                                                promptQuestion = question
+                                            )
+                                        } else {
+                                            viewModel.showBanner("Switch perspective to Your Profile to send replies.")
+                                        }
+                                    } else {
+                                        noteDraft = ""
+                                        replyContext = NoteReplyContext(
+                                            target = candidate,
+                                            interactionType = "prompt_reply",
+                                            promptQuestion = question
+                                        )
+                                    }
                                 },
                                 onCommentOnPhoto = { caption ->
-                                    noteDraft = ""
-                                    replyContext = NoteReplyContext(
-                                        target = candidate,
-                                        interactionType = "photo_comment",
-                                        photoCaption = caption
-                                    )
+                                    if (isPreviewingOtherVirtual) {
+                                        if (viewModel.isLocalSession) {
+                                            val persona = when (bundle.perspective) {
+                                                VirtualDiscoverPerspective.MAYA -> DemoPersona.MAYA
+                                                VirtualDiscoverPerspective.OMAR -> DemoPersona.OMAR
+                                                VirtualDiscoverPerspective.ACTIVE_PROFILE -> DemoPersona.CUSTOM
+                                            }
+                                            viewModel.switchDemoPersona(persona)
+                                            viewModel.selectVirtualPerspective(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+                                            noteDraft = ""
+                                            replyContext = NoteReplyContext(
+                                                target = candidate,
+                                                interactionType = "photo_comment",
+                                                photoCaption = caption
+                                            )
+                                        } else {
+                                            viewModel.showBanner("Switch perspective to Your Profile to comment on photos.")
+                                        }
+                                    } else {
+                                        noteDraft = ""
+                                        replyContext = NoteReplyContext(
+                                            target = candidate,
+                                            interactionType = "photo_comment",
+                                            photoCaption = caption
+                                        )
+                                    }
                                 }
                             )
                             Spacer(modifier = Modifier.height(16.dp))
@@ -302,24 +520,67 @@ fun DiscoverScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 OrynOutlinedButton(
-                                    text = "Pass",
+                                    text = if (isPreviewingOtherVirtual || connectedMatchId != null) "Next" else "Pass",
                                     leadingIcon = Icons.Filled.Close,
                                     onClick = {
-                                        viewModel.passCandidate(
-                                            candidate.userId,
-                                            bundle.account.passedUids
-                                        )
+                                        if (isPreviewingOtherVirtual || connectedMatchId != null) {
+                                            val curIdx = bundle.candidates.indexOfFirst { it.userId == candidate.userId }
+                                            val nextIdx = if (curIdx >= 0 && curIdx + 1 < bundle.candidates.size) curIdx + 1 else 0
+                                            selectedCandidateId = bundle.candidates.getOrNull(nextIdx)?.userId
+                                        } else {
+                                            selectedCandidateId = null
+                                            viewModel.passCandidate(
+                                                candidate.userId,
+                                                bundle.account.passedUids
+                                            )
+                                        }
                                     },
                                     modifier = Modifier
                                         .weight(0.36f)
                                         .testTag("discover_pass_button")
                                 )
                                 OrynPrimaryButton(
-                                    text = if (incomingLike != null) "Accept & Connect" else "Connect with Intention",
-                                    leadingIcon = Icons.Filled.Favorite,
-                                    containerColor = OrynEspresso,
+                                    text = when {
+                                        isPreviewingOtherVirtual && viewModel.isLocalSession ->
+                                            "Connect as ${bundle.myProfile.displayName}"
+                                        isPreviewingOtherVirtual -> "Your Feed"
+                                        connectedMatchId != null -> "Open Chat with ${candidate.displayName}"
+                                        incomingLike != null -> "Accept & Connect"
+                                        else -> "Connect with Intention"
+                                    },
+                                    leadingIcon = if (connectedMatchId != null && !isPreviewingOtherVirtual) {
+                                        Icons.Outlined.ChatBubbleOutline
+                                    } else {
+                                        Icons.Filled.Favorite
+                                    },
+                                    containerColor = if (connectedMatchId != null && !isPreviewingOtherVirtual) {
+                                        OrynSage
+                                    } else {
+                                        OrynEspresso
+                                    },
                                     onClick = {
-                                        if (incomingLike != null) {
+                                        if (isPreviewingOtherVirtual) {
+                                            if (viewModel.isLocalSession) {
+                                                val persona = when (bundle.perspective) {
+                                                    VirtualDiscoverPerspective.MAYA -> DemoPersona.MAYA
+                                                    VirtualDiscoverPerspective.OMAR -> DemoPersona.OMAR
+                                                    VirtualDiscoverPerspective.ACTIVE_PROFILE -> DemoPersona.CUSTOM
+                                                }
+                                                viewModel.switchDemoPersona(persona)
+                                                viewModel.selectVirtualPerspective(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+                                                noteDraft = ""
+                                                replyContext = NoteReplyContext(
+                                                    target = candidate,
+                                                    interactionType = "card_like",
+                                                    promptQuestion = candidate.promptQuestion
+                                                )
+                                            } else {
+                                                selectedCandidateId = null
+                                                viewModel.selectVirtualPerspective(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+                                            }
+                                        } else if (connectedMatchId != null) {
+                                            onOpenMatchChat(connectedMatchId)
+                                        } else if (incomingLike != null) {
                                             viewModel.connectWithIntention(
                                                 myProfile = bundle.myProfile,
                                                 targetProfile = candidate,
@@ -344,6 +605,55 @@ fun DiscoverScreen(
                     }
                 }
             }
+        }
+    }
+
+    val photoProfile = quickListPhotoViewerProfile
+    if (photoProfile != null) {
+        val quickGallery = remember(photoProfile) {
+            if (photoProfile.galleryPhotos.isNotEmpty()) photoProfile.galleryPhotos
+            else listOfNotNull(
+                photoProfile.photoUrl.takeIf { it.isNotBlank() }?.let {
+                    PhotoStorySlot(0, it, "${photoProfile.cityName} portrait")
+                }
+            )
+        }
+        if (quickGallery.isNotEmpty()) {
+            FullScreenPhotoViewerDialog(
+                profileName = photoProfile.displayName,
+                profileAge = photoProfile.age,
+                gallery = quickGallery,
+                initialIndex = 0,
+                onDismiss = { quickListPhotoViewerProfile = null },
+                onCommentOnPhoto = { caption ->
+                    quickListPhotoViewerProfile = null
+                    val currentSuccess = (state as? UiState.Success)?.data
+                    if (currentSuccess?.perspective == VirtualDiscoverPerspective.ACTIVE_PROFILE) {
+                        noteDraft = ""
+                        replyContext = NoteReplyContext(
+                            target = photoProfile,
+                            interactionType = "photo_comment",
+                            photoCaption = caption
+                        )
+                    } else if (currentSuccess != null && viewModel.isLocalSession) {
+                        val persona = when (currentSuccess.perspective) {
+                            VirtualDiscoverPerspective.MAYA -> DemoPersona.MAYA
+                            VirtualDiscoverPerspective.OMAR -> DemoPersona.OMAR
+                            VirtualDiscoverPerspective.ACTIVE_PROFILE -> DemoPersona.CUSTOM
+                        }
+                        viewModel.switchDemoPersona(persona)
+                        viewModel.selectVirtualPerspective(VirtualDiscoverPerspective.ACTIVE_PROFILE)
+                        noteDraft = ""
+                        replyContext = NoteReplyContext(
+                            target = photoProfile,
+                            interactionType = "photo_comment",
+                            photoCaption = caption
+                        )
+                    } else {
+                        viewModel.showBanner("Switch perspective to Your Profile to send photo notes.")
+                    }
+                }
+            )
         }
     }
 
@@ -654,9 +964,10 @@ fun DiscoveryProfileCard(
                     }
                 }
 
-                if (!activeSlot?.caption.isNullOrBlank()) {
+                val activeSlotCaption = activeSlot?.caption.orEmpty()
+                if (activeSlotCaption.isNotBlank()) {
                     Text(
-                        text = "\"${activeSlot?.caption}\"",
+                        text = "\"$activeSlotCaption\"",
                         style = MaterialTheme.typography.bodySmall,
                         color = OrynTerracotta,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
@@ -1033,9 +1344,10 @@ private fun FullScreenPhotoViewerDialog(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (!currentSlot?.caption.isNullOrBlank()) {
+                    val currentSlotCaption = currentSlot?.caption.orEmpty()
+                    if (currentSlotCaption.isNotBlank()) {
                         Text(
-                            text = "\"${currentSlot?.caption}\"",
+                            text = "\"$currentSlotCaption\"",
                             style = MaterialTheme.typography.bodyLarge,
                             color = OrynCream,
                             textAlign = TextAlign.Center,

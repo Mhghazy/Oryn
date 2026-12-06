@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -131,7 +131,15 @@ fun OnboardingFlowScreen(
         )
     }
     var ageText by remember { mutableStateOf(existingProfile.age.toString()) }
-    var gender by remember { mutableStateOf(existingProfile.gender.ifBlank { "Woman" }) }
+    var gender by remember {
+        val raw = existingProfile.gender.trim()
+        mutableStateOf(
+            when {
+                raw.equals("Man", ignoreCase = true) -> "Man"
+                else -> "Woman"
+            }
+        )
+    }
     var lifeChapter by remember {
         val normalized = when {
             existingProfile.maritalStatus.contains("Previously", ignoreCase = true) -> "Previously Partnered"
@@ -174,16 +182,6 @@ fun OnboardingFlowScreen(
     var selectedCountries by remember { mutableStateOf(existingAccount.targetCountries) }
     var selectedSubregions by remember { mutableStateOf(existingAccount.targetSubregions) }
 
-    // Step 8: Partner Preferences
-    var hasCustomizedInterestedIn by remember {
-        mutableStateOf(
-            existingProfile.interestedIn.isNotEmpty() &&
-                existingProfile.interestedIn != defaultInterestedInForGender(existingProfile.gender)
-        )
-    }
-    var interestedIn by remember {
-        mutableStateOf(existingProfile.interestedIn.ifEmpty { defaultInterestedInForGender(existingProfile.gender) })
-    }
     var minPrefAge by remember { mutableFloatStateOf(existingAccount.minAge.toFloat()) }
     var maxPrefAge by remember { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
     var openToAllTraditions by remember { mutableStateOf(existingAccount.openToAllTraditions) }
@@ -257,7 +255,7 @@ fun OnboardingFlowScreen(
             displayName = displayName.trim().ifBlank { "Oryn Member" },
             age = parsedAge,
             gender = gender,
-            interestedIn = interestedIn,
+            interestedIn = defaultInterestedInForGender(gender),
             maritalStatus = lifeChapter,
             bio = bio.trim(),
             faith = faithSelection.resolvedTradition(),
@@ -368,7 +366,7 @@ fun OnboardingFlowScreen(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.HelpOutline,
+                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                                     contentDescription = "Framing tips",
                                     tint = OrynUmber,
                                     modifier = Modifier.size(20.dp)
@@ -509,12 +507,7 @@ fun OnboardingFlowScreen(
                         ageText = ageText,
                         onAgeChange = { ageText = it },
                         gender = gender,
-                        onGenderChange = { newGender ->
-                            gender = newGender
-                            if (!hasCustomizedInterestedIn) {
-                                interestedIn = defaultInterestedInForGender(newGender)
-                            }
-                        },
+                        onGenderChange = { newGender -> gender = newGender },
                         lifeChapter = lifeChapter,
                         onLifeChapterChange = { lifeChapter = it },
                         heightCm = heightCm,
@@ -595,20 +588,6 @@ fun OnboardingFlowScreen(
                     )
 
                     8 -> OnboardingPartnerPrefsStepView(
-                        interestedIn = interestedIn,
-                        onToggleInterestedIn = { opt ->
-                            hasCustomizedInterestedIn = true
-                            interestedIn = if (opt == "Everyone") {
-                                listOf("Everyone")
-                            } else {
-                                val withoutEveryone = interestedIn.filterNot { it == "Everyone" }
-                                if (opt in withoutEveryone) {
-                                    if (withoutEveryone.size > 1) withoutEveryone - opt else withoutEveryone
-                                } else {
-                                    withoutEveryone + opt
-                                }
-                            }
-                        },
                         minAge = minPrefAge,
                         maxAge = maxPrefAge,
                         onAgeRangeChange = { a, b -> minPrefAge = a; maxPrefAge = b },

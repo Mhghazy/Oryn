@@ -40,6 +40,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -290,16 +291,10 @@ private fun AuthenticatedOrynShell(
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val myProfileState by viewModel.myProfileState.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+    val bannerActionMatchId by viewModel.bannerActionMatchId.collectAsStateWithLifecycle()
     val activeMatchId by viewModel.activeMatchId.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(bannerMessage) {
-        val msg = bannerMessage
-        if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearBanner()
-        }
-    }
 
     when {
         accountState is UiState.Loading || myProfileState is UiState.Loading -> {
@@ -345,6 +340,23 @@ private fun AuthenticatedOrynShell(
                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
+                    }
+                }
+
+                LaunchedEffect(bannerMessage, bannerActionMatchId) {
+                    val msg = bannerMessage
+                    if (!msg.isNullOrBlank()) {
+                        val actionMatchId = bannerActionMatchId
+                        val result = snackbarHostState.showSnackbar(
+                            message = msg,
+                            actionLabel = if (!actionMatchId.isNullOrBlank()) "Open Chat" else null,
+                            withDismissAction = true
+                        )
+                        viewModel.clearBanner()
+                        if (result == SnackbarResult.ActionPerformed && !actionMatchId.isNullOrBlank()) {
+                            viewModel.openMatchChat(actionMatchId)
+                            navigateTab(OrynRoutes.MATCHES)
+                        }
                     }
                 }
 
@@ -440,7 +452,11 @@ private fun AuthenticatedOrynShell(
                                         composable(OrynRoutes.DISCOVER) {
                                             DiscoverScreen(
                                                 viewModel = viewModel,
-                                                onOpenPreferences = { navigateTab(OrynRoutes.PROFILE) }
+                                                onOpenPreferences = { navigateTab(OrynRoutes.PROFILE) },
+                                                onOpenMatchChat = { matchId ->
+                                                    viewModel.openMatchChat(matchId)
+                                                    navigateTab(OrynRoutes.MATCHES)
+                                                }
                                             )
                                         }
                                         composable(OrynRoutes.LIKES) {

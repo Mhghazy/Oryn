@@ -68,15 +68,9 @@ fun ProfileEditModalSheet(
     onSaveProfile: (DiscoveryProfile) -> Unit
 ) {
     var displayName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
-    var gender by remember(profile.gender) { mutableStateOf(profile.gender.ifBlank { "Woman" }) }
-    var hasCustomizedInterestedIn by remember(profile.userId, profile.gender, profile.interestedIn) {
-        mutableStateOf(
-            profile.interestedIn.isNotEmpty() &&
-                profile.interestedIn != defaultInterestedInForGender(profile.gender)
-        )
-    }
-    var interestedIn by remember(profile.userId, profile.gender, profile.interestedIn) {
-        mutableStateOf(profile.interestedIn.ifEmpty { defaultInterestedInForGender(profile.gender) })
+    var gender by remember(profile.gender) {
+        val raw = profile.gender.trim()
+        mutableStateOf(if (raw.equals("Man", ignoreCase = true)) "Man" else "Woman")
     }
     var occupation by remember(profile.occupation) { mutableStateOf(profile.occupation) }
     var education by remember(profile.education) { mutableStateOf(profile.education) }
@@ -118,39 +112,11 @@ fun ProfileEditModalSheet(
 
             Text("IDENTITY", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Woman", "Man", "Non-binary").forEach { option ->
+                listOf("Woman", "Man").forEach { option ->
                     OrynSelectableChip(
                         label = option,
                         selected = gender.equals(option, ignoreCase = true),
-                        onClick = {
-                            gender = option
-                            if (!hasCustomizedInterestedIn) {
-                                interestedIn = defaultInterestedInForGender(option)
-                            }
-                        }
-                    )
-                }
-            }
-
-            Text("HOPE TO MEET", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Woman", "Man", "Everyone").forEach { opt ->
-                    OrynSelectableChip(
-                        label = opt,
-                        selected = opt in interestedIn,
-                        onClick = {
-                            hasCustomizedInterestedIn = true
-                            interestedIn = if (opt == "Everyone") {
-                                listOf("Everyone")
-                            } else {
-                                val withoutEveryone = interestedIn.filterNot { it == "Everyone" }
-                                if (opt in withoutEveryone) {
-                                    if (withoutEveryone.size > 1) withoutEveryone - opt else withoutEveryone
-                                } else {
-                                    withoutEveryone + opt
-                                }
-                            }
-                        }
+                        onClick = { gender = option }
                     )
                 }
             }
@@ -253,7 +219,7 @@ fun ProfileEditModalSheet(
                         profile.copy(
                             displayName = displayName.trim().ifBlank { profile.displayName },
                             gender = gender,
-                            interestedIn = interestedIn,
+                            interestedIn = defaultInterestedInForGender(gender),
                             occupation = occupation.trim(),
                             education = education.trim(),
                             bio = bio.trim(),

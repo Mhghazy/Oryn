@@ -1,0 +1,525 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.debug.SyntheticDiscoverBridge
+import com.example.domain.CompatibilityEvaluation
+import com.example.domain.model.DiscoveryProfile
+import com.example.ui.theme.OrynAlabaster
+import com.example.ui.theme.OrynAmber
+import com.example.ui.theme.OrynAmberSoft
+import com.example.ui.theme.OrynCream
+import com.example.ui.theme.OrynEspresso
+import com.example.ui.theme.OrynInk
+import com.example.ui.theme.OrynLinen
+import com.example.ui.theme.OrynMutedTaupe
+import com.example.ui.theme.OrynOutline
+import com.example.ui.theme.OrynSage
+import com.example.ui.theme.OrynSageSoft
+import com.example.ui.theme.OrynTerracotta
+import com.example.ui.theme.OrynTerracottaSoft
+import com.example.ui.theme.OrynUmber
+import com.example.ui.viewmodel.DiscoverFeedBundle
+import com.example.ui.viewmodel.VirtualDiscoverPerspective
+
+@Composable
+fun DiscoverVirtualMatchBar(
+    bundle: DiscoverFeedBundle,
+    showAllMatchesList: Boolean,
+    showDebugControls: Boolean,
+    onToggleViewMode: (Boolean) -> Unit,
+    onSelectPerspective: (VirtualDiscoverPerspective) -> Unit,
+    onToggleSyntheticPool: (Boolean) -> Unit,
+    onToggleWorldwide: (Boolean) -> Unit
+) {
+    Surface(
+        color = OrynAlabaster,
+        border = BorderStroke(1.dp, OrynOutline),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .testTag("discover_virtual_match_bar")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    val lookingFor = bundle.myProfile.interestedIn.ifEmpty { listOf("Compatible") }.joinToString(", ")
+                    Text(
+                        text = "Matching for ${bundle.myProfile.displayName}, ${bundle.myProfile.age} (${bundle.myProfile.gender} → $lookingFor)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = OrynInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (showDebugControls) {
+                            "${bundle.candidates.size} matches (${bundle.syntheticMatchCount} fake • ${bundle.demoMatchCount} demo) from ${bundle.totalPoolCount} pool • ${bundle.account.reachMode}"
+                        } else {
+                            "${bundle.candidates.size} compatible profiles in ${bundle.account.reachMode} scope"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynUmber
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = showAllMatchesList,
+                    onClick = { onToggleViewMode(true) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ViewList,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("All Matches (${bundle.candidates.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = OrynEspresso,
+                        selectedLabelColor = OrynCream,
+                        selectedLeadingIconColor = OrynCream
+                    ),
+                    modifier = Modifier.testTag("discover_mode_all_matches")
+                )
+                FilterChip(
+                    selected = !showAllMatchesList,
+                    onClick = { onToggleViewMode(false) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.ViewAgenda,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("Card Deck") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = OrynEspresso,
+                        selectedLabelColor = OrynCream,
+                        selectedLeadingIconColor = OrynCream
+                    ),
+                    modifier = Modifier.testTag("discover_mode_deck")
+                )
+
+                if (showDebugControls) {
+                    VirtualDiscoverPerspective.entries.forEach { perspective ->
+                        FilterChip(
+                            selected = bundle.perspective == perspective,
+                            onClick = { onSelectPerspective(perspective) },
+                            label = { Text(perspective.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = OrynTerracotta,
+                                selectedLabelColor = OrynCream
+                            ),
+                            modifier = Modifier.testTag("discover_perspective_${perspective.name.lowercase()}")
+                        )
+                    }
+
+                    FilterChip(
+                        selected = bundle.includeSyntheticPool,
+                        onClick = { onToggleSyntheticPool(!bundle.includeSyntheticPool) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Science,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("100 Fake Pool") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = OrynAmberSoft,
+                            selectedLabelColor = OrynInk,
+                            selectedLeadingIconColor = OrynAmber
+                        ),
+                        modifier = Modifier.testTag("discover_toggle_fake_pool")
+                    )
+
+                    FilterChip(
+                        selected = bundle.worldwideDiscoveryOverride,
+                        onClick = { onToggleWorldwide(!bundle.worldwideDiscoveryOverride) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Public,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                if (bundle.worldwideDiscoveryOverride) "Worldwide"
+                                else "Local ${bundle.account.maxDistanceKm}km"
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = OrynSageSoft,
+                            selectedLabelColor = OrynSage,
+                            selectedLeadingIconColor = OrynSage
+                        ),
+                        modifier = Modifier.testTag("discover_toggle_worldwide")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DiscoverAllMatchRowCard(
+    profile: DiscoveryProfile,
+    distanceKm: Int,
+    genderMatch: Int,
+    evaluation: CompatibilityEvaluation,
+    likedYouFirst: Boolean,
+    connectedMatchId: String? = null,
+    connectActionLabel: String = if (likedYouFirst) "Accept & Connect" else "Connect",
+    onOpenFullCard: () -> Unit,
+    onOpenPhotos: () -> Unit,
+    onQuickConnect: () -> Unit = {},
+    onOpenConnectedChat: (String) -> Unit = {}
+) {
+    val isSynthetic = SyntheticDiscoverBridge.isSyntheticProfile(profile.userId)
+    val scenario = SyntheticDiscoverBridge.scenarioFor(profile.userId)
+    val isDemoVirtual = profile.userId.startsWith("demo_")
+    val photoModel = remember(profile.photoUrl, profile.galleryPhotos) {
+        val raw = profile.galleryPhotos.firstOrNull()?.url?.ifBlank { profile.photoUrl } ?: profile.photoUrl
+        resolveOrynImageModel(raw)
+    }
+
+    OrynEditorialCard(
+        containerColor = OrynAlabaster,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenFullCard)
+            .testTag("discover_match_row_${profile.userId}")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(OrynTerracottaSoft)
+                        .minimumInteractiveComponentSize()
+                        .clickable(enabled = photoModel != null, onClick = onOpenPhotos)
+                        .testTag("discover_match_photo_${profile.userId}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (photoModel != null) {
+                        AsyncImage(
+                            model = photoModel,
+                            contentDescription = "Open ${profile.displayName} photos",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = profile.displayName.take(1).uppercase().ifEmpty { "O" },
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = OrynTerracotta
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = OrynInk.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.OpenInFull,
+                            contentDescription = null,
+                            tint = OrynCream,
+                            modifier = Modifier
+                                .padding(3.dp)
+                                .size(11.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${profile.displayName}, ${profile.age}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OrynEspresso,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = OrynSageSoft
+                        ) {
+                            Text(
+                                text = "${evaluation.scorePercent}% Match",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OrynSage,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${profile.gender} → ${profile.interestedIn.ifEmpty { listOf("Compatible") }.joinToString()} • GenderMatch=$genderMatch",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynUmber
+                    )
+                    Text(
+                        text = "${profile.faithHierarchyLabel()} • ${profile.neighborhoodName.ifBlank { profile.cityName }}, ${profile.cityName} (~$distanceKm km)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                when {
+                    isSynthetic -> {
+                        Surface(shape = RoundedCornerShape(10.dp), color = OrynAmberSoft) {
+                            Text(
+                                text = "FAKE / SYNTHETIC • idVerified=false",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OrynAmber,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (!scenario.isNullOrBlank()) {
+                            OrynTagPill(
+                                text = scenario.replace('_', ' '),
+                                containerColor = OrynLinen,
+                                contentColor = OrynUmber
+                            )
+                        }
+                    }
+                    isDemoVirtual -> {
+                        Surface(shape = RoundedCornerShape(10.dp), color = OrynTerracottaSoft) {
+                            Text(
+                                text = "DEMO VIRTUAL PROFILE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OrynEspresso,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    else -> {
+                        OrynTagPill(text = "Firestore Profile", containerColor = OrynLinen)
+                    }
+                }
+
+                if (connectedMatchId != null) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = OrynSage) {
+                        Text(
+                            text = "Connected ✓",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynCream,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                } else if (likedYouFirst) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = OrynEspresso) {
+                        Text(
+                            text = "Sent Intention",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynCream,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                evaluation.reasons.firstOrNull()?.let { reason ->
+                    OrynTagPill(text = reason, containerColor = OrynSageSoft, contentColor = OrynSage)
+                }
+            }
+
+            if (profile.bio.isNotBlank()) {
+                Text(
+                    text = profile.bio,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OrynUmber,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isSynthetic) "ID: ${profile.userId}" else profile.occupation.ifBlank { "Oryn Member" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OrynMutedTaupe,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = OrynLinen,
+                        border = BorderStroke(1.dp, OrynOutline),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onOpenFullCard)
+                            .testTag("discover_row_profile_${profile.userId}")
+                    ) {
+                        Text(
+                            text = "Profile",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OrynEspresso,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+
+                    if (connectedMatchId != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = OrynSage,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onOpenConnectedChat(connectedMatchId) }
+                                .testTag("discover_row_open_chat_${profile.userId}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    tint = OrynCream,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Open Chat",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OrynCream,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = OrynEspresso,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onQuickConnect)
+                                .testTag("discover_row_connect_${profile.userId}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Favorite,
+                                    contentDescription = null,
+                                    tint = OrynCream,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = connectActionLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OrynCream,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

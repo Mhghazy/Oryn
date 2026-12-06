@@ -4,12 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Geocoder
 import android.os.Build
+import androidx.annotation.Keep
 import com.example.BuildConfig
 import com.example.domain.model.MapboxPlace
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.squareup.moshi.Json
-import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
@@ -28,12 +28,12 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.ln
 
-@JsonClass(generateAdapter = true)
+@Keep
 data class MapboxGeocodingResponse(
     val features: List<MapboxFeatureDto> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
+@Keep
 data class MapboxFeatureDto(
     @Json(name = "place_name") val placeName: String = "",
     val text: String = "",
@@ -41,7 +41,7 @@ data class MapboxFeatureDto(
     val context: List<MapboxContextDto> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
+@Keep
 data class MapboxContextDto(
     val id: String = "",
     val text: String = ""

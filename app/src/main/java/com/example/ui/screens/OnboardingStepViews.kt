@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -45,7 +46,6 @@ import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Smartphone
@@ -1270,7 +1270,7 @@ fun OnboardingVisualStoryStepView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.RotateRight,
+                        imageVector = Icons.AutoMirrored.Outlined.RotateRight,
                         contentDescription = null,
                         tint = OrynEspresso,
                         modifier = Modifier.size(16.dp)
@@ -1811,7 +1811,7 @@ fun OnboardingAboutStepView(
     Text("Identity", style = MaterialTheme.typography.titleSmall, color = OrynInk)
     Spacer(modifier = Modifier.height(8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Woman", "Man", "Non-binary").forEach { g ->
+        listOf("Woman", "Man").forEach { g ->
             OrynSelectableChip(label = g, selected = gender == g, onClick = { onGenderChange(g) })
         }
     }
@@ -2025,8 +2025,6 @@ fun OnboardingLocationStepView(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingPartnerPrefsStepView(
-    interestedIn: List<String>,
-    onToggleInterestedIn: (String) -> Unit,
     minAge: Float,
     maxAge: Float,
     onAgeRangeChange: (Float, Float) -> Unit,
@@ -2052,19 +2050,6 @@ fun OnboardingPartnerPrefsStepView(
 
     OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("HOPE TO MEET", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Woman", "Man", "Everyone").forEach { opt ->
-                    OrynSelectableChip(
-                        label = opt,
-                        selected = opt in interestedIn,
-                        onClick = { onToggleInterestedIn(opt) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Age Window", style = MaterialTheme.typography.titleSmall, color = OrynInk)
                 Text("${minAge.roundToInt()} – ${maxAge.roundToInt()} yrs", style = MaterialTheme.typography.titleSmall, color = OrynTerracotta)

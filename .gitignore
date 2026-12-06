@@ -23,3 +23,13 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+dev-tools/synthetic-studio/node_modules/
+dev-tools/synthetic-studio/.output/
+dev-tools/synthetic-studio/.tanstack/
+dev-tools/synthetic-studio/.vinxi/
+dev-tools/synthetic-studio/.nitro/
+dev-tools/synthetic-studio/dist/
+dev-tools/synthetic-studio/.synthetic-batches.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+

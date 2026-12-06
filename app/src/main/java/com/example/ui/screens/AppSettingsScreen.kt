@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Schedule
@@ -75,7 +75,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.data.signOutFromOryn
+import com.example.debug.SyntheticInspectorEntry
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
 import com.example.ui.components.OrynAvatarCircle
@@ -114,7 +116,8 @@ private enum class ActiveSettingsDialog {
     COVENANT,
     PRIVACY_PROTOCOL,
     CONCIERGE,
-    DELETE_ACCOUNT
+    DELETE_ACCOUNT,
+    SYNTHETIC_INSPECTOR
 }
 
 @Composable
@@ -310,7 +313,7 @@ fun AppSettingsScreen(
                 )
                 SettingsRowDivider()
                 SettingsNavRow(
-                    icon = Icons.Outlined.MenuBook,
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
                     title = "Faith & Worldview",
                     subtitle = faithSubtitle,
                     onClick = { activeDialog = ActiveSettingsDialog.FAITH_WORLDVIEW },
@@ -544,6 +547,12 @@ fun AppSettingsScreen(
                     subtitle = null,
                     onClick = { activeDialog = ActiveSettingsDialog.CONCIERGE },
                     testTag = "settings_row_concierge"
+                )
+            }
+
+            if (BuildConfig.DEBUG && SyntheticInspectorEntry.IS_AVAILABLE) {
+                SyntheticInspectorEntry.SettingsSection(
+                    onOpenInspector = { activeDialog = ActiveSettingsDialog.SYNTHETIC_INSPECTOR }
                 )
             }
 
@@ -782,6 +791,16 @@ fun AppSettingsScreen(
                     else signOutFromOryn(credentialManager, scope)
                 }
             )
+        }
+
+        ActiveSettingsDialog.SYNTHETIC_INSPECTOR -> {
+            if (BuildConfig.DEBUG && SyntheticInspectorEntry.IS_AVAILABLE) {
+                SyntheticInspectorEntry.InspectorModal(
+                    seekerAccount = account,
+                    seekerProfile = profile,
+                    onDismiss = { activeDialog = ActiveSettingsDialog.NONE }
+                )
+            }
         }
     }
 }
