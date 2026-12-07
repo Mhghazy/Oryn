@@ -15,43 +15,88 @@ const CHARLIE_UID = "charlie_oryn_303";
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
 
-function validUserAccount(uid, now) {
+function validFullUserAccount(uid, now) {
   return {
     userId: uid,
     email: `${uid}@oryn.test`,
     phoneNumber: "+447700900123",
     phoneVerified: true,
-    phoneChannel: "sms",
+    phoneChannel: "whatsapp",
+    idVerified: true,
+    verifiedDocType: "national_id",
+    passkeyEnabled: true,
+    countryIso3: "GBR",
+    countryName: "United Kingdom",
+    dialCode: "+44",
     minAge: 24,
-    maxAge: 36,
-    maxDistanceKm: 40,
+    maxAge: 38,
+    maxDistanceKm: 50,
+    distanceMiles: 31,
     locationPrecision: "neighborhood",
-    reachMode: "local",
+    reachMode: "worldwide",
+    priorityOrder: "local_first",
+    spiritualReach: true,
+    targetCountries: ["GBR", "CAN", "USA"],
+    targetSubregions: ["London & South East"],
+    acceptedTraditions: ["Muslim", "Spiritual"],
+    acceptedBranches: ["Sunni"],
+    openToAllTraditions: false,
+    verifiedMembersOnly: true,
+    readReceiptsEnabled: true,
+    quietHoursEnabled: true,
     discreetMode: false,
+    sanctuaryBreak: false,
+    nonNegotiableBoundaries: true,
+    presenceStatusEnabled: true,
+    dailyDigestEnabled: true,
+    digestTimeLabel: "9:00 AM",
+    dialogueNotificationsEnabled: true,
+    quietHoursStart: "10:00 PM",
+    quietHoursEnd: "8:00 AM",
+    appLanguage: "English (UK)",
+    currencyCode: "GBP (£)",
+    dateCalendarFormat: "DD/MM/YYYY • Gregorian & Hijri rhythm notes",
+    masterKeyUpdatedLabel: "Updated just now",
     latitude: 51.5074,
     longitude: -0.1278,
     cityName: "London",
     neighborhoodName: "Marylebone",
+    covenantAccepted: true,
     onboardingComplete: true,
     passedUids: [],
+    blockedUids: [],
     createdAt: now,
     updatedAt: now,
   };
 }
 
-function validProfile(uid, displayName, now, discoverable = true) {
+function validFullProfile(uid, displayName, now, discoverable = true) {
   return {
     userId: uid,
     displayName,
     age: 29,
+    dateOfBirthIso: "1997-03-28",
     gender: "Woman",
-    maritalStatus: "Never Married",
+    interestedIn: ["Man"],
+    maritalStatus: "Single",
     bio: "Architectural designer valuing slow mornings and honest conversation.",
     faith: "Muslim",
+    faithBranch: "Sunni",
+    schoolOfThought: "Hanafi",
     practiceLevel: "Practicing Regularly",
+    dietaryLiving: "Halal / Conscious Dining",
+    reflectionHabit: "Morning reflection and gratitude",
+    customFaithWriteIn: "",
+    heightCm: 168,
+    fitnessRhythm: "Active & Grounded",
     heritage: "British South Asian",
+    primaryNationality: "GBR",
+    dualNationality: "IND",
+    hometown: "London, United Kingdom",
     occupation: "Architectural Designer",
+    companyOrStudio: "Studio Foster",
     education: "Master's Degree",
+    almaMater: "UCL",
     cityName: "London",
     neighborhoodName: "Marylebone",
     latitude: 51.5074,
@@ -59,10 +104,23 @@ function validProfile(uid, displayName, now, discoverable = true) {
     lifestyleTags: ["Tea Rituals", "Architecture", "Travel"],
     promptQuestion: "Together, we could...",
     promptAnswer: "Explore quiet bookshops and cook Sunday dinner from scratch.",
-    photoUrl: "",
+    secondaryPromptQuestion: "A typical weekend morning looks like...",
+    secondaryPromptAnswer: "Espresso, sketchbook, and a Regent's Park stroll.",
+    voiceIntroLabel: "Morning studio rituals & city walks",
+    voiceIntroSeconds: 24,
+    photoUrl: "drawable://img_maya_portrait",
+    galleryPhotos: [
+      {
+        slotIndex: 0,
+        url: "drawable://img_maya_portrait",
+        caption: "Marylebone morning light",
+      },
+    ],
     phoneVerified: true,
     photoVerified: true,
+    idVerified: true,
     discoverable,
+    compatibilityHighlights: ["Shared values cadence", "Aligned quiet mornings"],
     createdAt: now,
     updatedAt: now,
   };
@@ -98,23 +156,53 @@ test("Unauthenticated user: denied all reads and writes", async () => {
 
   await assertFails(unauthDb.collection("profiles").where("discoverable", "==", true).get());
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).set(validUserAccount(ALICE_UID, now)));
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).set(validFullUserAccount(ALICE_UID, now)));
 });
 
-test("UserAccount PII isolation: owner read/write succeeds, cross-user read/write fails", async () => {
+test("UserAccount complete sync & PII isolation: full create, full update, multi-device restore, and tamper denials", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 5000);
 
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validUserAccount(ALICE_UID, now)));
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
+  // Full UserAccount creation (mirrors toCreateMap())
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validFullUserAccount(ALICE_UID, now)));
+  const restoredSnap = await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
+  const restored = restoredSnap.data();
+  if (!restored || restored.sanctuaryBreak !== false || restored.appLanguage !== "English (UK)") {
+    throw new Error("Restored UserAccount missing full fields");
+  }
 
-  // Partial update on preferences succeeds
+  // Full UserAccount update (mirrors toUpdateMap())
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      maxDistanceKm: 75,
+      sanctuaryBreak: true,
       discreetMode: true,
+      verifiedMembersOnly: false,
+      appLanguage: "Arabic (العربية)",
+      currencyCode: "AED (د.إ)",
+      quietHoursEnabled: false,
+      digestTimeLabel: "8:30 AM",
+      maxDistanceKm: 120,
+      distanceMiles: 75,
+      passedUids: [BOB_UID],
+      blockedUids: [CHARLIE_UID],
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Unpass partial update (mirrors unpassProfile) succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      passedUids: [],
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Tampered future timestamp fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      maxDistanceKm: 80,
+      updatedAt: new Date(Date.now() + 60000),
     })
   );
 
@@ -126,38 +214,63 @@ test("UserAccount PII isolation: owner read/write succeeds, cross-user read/writ
     })
   );
 
-  // Cross-user PII read/write fails
+  // Cross-user PII read/write/delete fails
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ maxDistanceKm: 10 }));
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).delete());
+
+  // Owner account deletion succeeds
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).delete());
 });
 
-test("DiscoveryProfile: filtered discoverable query succeeds, unfiltered fails, ghost field fails", async () => {
+test("DiscoveryProfile complete sync: full create/update, discoverable query, ghost field denial, and owner delete", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 5000);
 
-  await assertSucceeds(aliceDb.collection("profiles").doc(ALICE_UID).set(validProfile(ALICE_UID, "Maya", now, true)));
-  await assertSucceeds(bobDb.collection("profiles").doc(BOB_UID).set(validProfile(BOB_UID, "Omar", now, true)));
+  await assertSucceeds(aliceDb.collection("profiles").doc(ALICE_UID).set(validFullProfile(ALICE_UID, "Maya", now, true)));
+  await assertSucceeds(bobDb.collection("profiles").doc(BOB_UID).set(validFullProfile(BOB_UID, "Omar", now, true)));
+
+  // Full profile update including secondary prompt, customFaithWriteIn, heightCm, almaMater, verification
+  await assertSucceeds(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      heightCm: 170,
+      almaMater: "Architectural Association",
+      customFaithWriteIn: "Contemplative",
+      secondaryPromptAnswer: "Quiet museum walks and pour-over coffee.",
+      idVerified: true,
+      photoVerified: true,
+      discoverable: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
 
   // Matches Kotlin repository query: collection("profiles").whereEqualTo("discoverable", true)
-  await assertSucceeds(bobDb.collection("profiles").where("discoverable", "==", true).get());
+  const discoverSnap = await assertSucceeds(bobDb.collection("profiles").where("discoverable", "==", true).get());
+  if (discoverSnap.size !== 1) {
+    throw new Error(`Expected 1 discoverable profile after discreet update, found ${discoverSnap.size}`);
+  }
 
   // Unfiltered list query on profiles fails
   await assertFails(bobDb.collection("profiles").get());
 
   // Shadow/Ghost field injection (including forbidden @DocumentId "id") fails
-  const badProfile = { ...validProfile(BOB_UID, "Omar", now, true), id: BOB_UID };
+  const badProfile = { ...validFullProfile(BOB_UID, "Omar", now, true), id: BOB_UID };
   await assertFails(bobDb.collection("profiles").doc("ghost_profile").set(badProfile));
+
+  // Owner delete succeeds, cross-user delete fails
+  await assertFails(bobDb.collection("profiles").doc(ALICE_UID).delete());
+  await assertSucceeds(aliceDb.collection("profiles").doc(ALICE_UID).delete());
 });
 
-test("Likes, MatchThreads & Real-time Messages: full workflow and non-participant isolation", async () => {
+test("Likes, MatchThreads, Chess Game & Kind Closure: full workflow and non-participant isolation", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
   const now = new Date(Date.now() - 5000);
 
-  await assertSucceeds(aliceDb.collection("profiles").doc(ALICE_UID).set(validProfile(ALICE_UID, "Maya", now, true)));
-  await assertSucceeds(bobDb.collection("profiles").doc(BOB_UID).set(validProfile(BOB_UID, "Omar", now, true)));
+  await assertSucceeds(aliceDb.collection("profiles").doc(ALICE_UID).set(validFullProfile(ALICE_UID, "Maya", now, true)));
+  await assertSucceeds(bobDb.collection("profiles").doc(BOB_UID).set(validFullProfile(BOB_UID, "Omar", now, true)));
 
   const likeId = `${ALICE_UID}__${BOB_UID}`;
   await assertSucceeds(
@@ -168,11 +281,15 @@ test("Likes, MatchThreads & Real-time Messages: full workflow and non-participan
       fromDisplayName: "Maya",
       fromAge: 28,
       fromCity: "London",
+      fromFaithSummary: "Muslim • Sunni • Hanafi",
+      fromVerified: true,
       fromPhotoUrl: "",
       toDisplayName: "Omar",
       toPhotoUrl: "",
+      interactionType: "photo_comment",
       note: "Loved your note about quiet bookshops.",
       promptQuestion: "Together, we could...",
+      targetPhotoCaption: "Marylebone morning light",
       status: "pending",
       createdAt: now,
       updatedAt: now,
@@ -229,6 +346,47 @@ test("Likes, MatchThreads & Real-time Messages: full workflow and non-participan
     })
   );
 
+  await assertSucceeds(
+    bobDb.collection("matches").doc(matchId).collection("messages").doc("msg_2").set({
+      senderUid: BOB_UID,
+      participantUids: [ALICE_UID, BOB_UID],
+      text: "Shared a 12s voice reflection",
+      messageType: "voice_note",
+      audioDurationSeconds: 12,
+      createdAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Chess game activation update succeeds
+  await assertSucceeds(
+    aliceDb.collection("matches").doc(matchId).update({
+      activeGameType: "chess",
+      activeGameStatus: "in_progress",
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+
+  // Kind Closure update + closure message succeeds
+  await assertSucceeds(
+    bobDb.collection("matches").doc(matchId).collection("messages").doc("msg_close").set({
+      senderUid: BOB_UID,
+      participantUids: [ALICE_UID, BOB_UID],
+      text: "Wishing you sincerity and peace ahead.",
+      messageType: "kind_closure",
+      createdAt: new Date(Date.now() - 600),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("matches").doc(matchId).update({
+      closedWithKindness: true,
+      closureReason: "Wishing you sincerity and peace ahead.",
+      lastMessage: "Closed with kindness",
+      lastSenderUid: BOB_UID,
+      lastMessageAt: new Date(Date.now() - 600),
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
   // Subcollection query aligned with Kotlin repository
   await assertSucceeds(
     bobDb.collection("matches").doc(matchId).collection("messages")
@@ -247,4 +405,197 @@ test("Likes, MatchThreads & Real-time Messages: full workflow and non-participan
       createdAt: new Date(Date.now() - 500),
     })
   );
+});
+
+function validFakePoolProfile(synId, creatorUid, now, overrides = {}) {
+  return {
+    userId: synId,
+    displayName: "Kieran",
+    age: 30,
+    gender: "Man",
+    interestedIn: ["Woman"],
+    maritalStatus: "Single",
+    bio: "Synthetic dev member in Marylebone, London exploring mindful companionship and shared curiosity.",
+    faith: "Muslim",
+    faithBranch: "Sunni",
+    schoolOfThought: "Hanafi",
+    practiceLevel: "Practicing Regularly",
+    dietaryLiving: "Halal / Conscious Dining",
+    occupation: "Architect",
+    education: "Graduate Degree",
+    cityName: "London",
+    neighborhoodName: "Marylebone",
+    latitude: 51.5214,
+    longitude: -0.1512,
+    lifestyleTags: ["Architecture", "Quiet Mornings", "Tea Rituals", "Bookshops"],
+    promptQuestion: "Together, we could...",
+    promptAnswer: "Share quiet morning walks and thoughtful bookshop conversations.",
+    photoUrl: "drawable://img_omar_portrait",
+    galleryPhotos: [
+      {
+        slotIndex: 1,
+        url: "drawable://img_omar_portrait",
+        caption: "Weekend walk near Marylebone, London",
+      },
+      {
+        slotIndex: 2,
+        url: "drawable://img_daniel_portrait",
+        caption: "Quiet afternoon reflection in London",
+      },
+    ],
+    phoneVerified: false,
+    photoVerified: false,
+    idVerified: false,
+    discoverable: true,
+    isSynthetic: true,
+    seedBatchId: "oryn_dev_batch_01",
+    syntheticScenario: "high_compatibility",
+    preferredAgeMin: 25,
+    preferredAgeMax: 38,
+    preferredMaxDistanceKm: 50,
+    createdByUid: creatorUid,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Fake pool profiles: valid synthetic seeding succeeds, verification spoofing and cross-user tampering fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+  const synId1 = "syn_oryn_dev_batch_01_man_001";
+  const synId2 = "syn_oryn_dev_batch_01_woman_001";
+
+  await assertSucceeds(
+    aliceDb.collection("profiles").doc(synId1).set(validFakePoolProfile(synId1, ALICE_UID, now))
+  );
+  await assertSucceeds(bobDb.collection("profiles").where("discoverable", "==", true).get());
+
+  // Spoofing verification flags fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(synId2).set(
+      validFakePoolProfile(synId2, ALICE_UID, now, { phoneVerified: true })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("profiles").doc(synId2).set(
+      validFakePoolProfile(synId2, ALICE_UID, now, { idVerified: true })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("profiles").doc(synId2).set(
+      validFakePoolProfile(synId2, ALICE_UID, now, { photoVerified: true })
+    )
+  );
+
+  // Non-syn_ document ID masquerading as synthetic fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(BOB_UID).set(
+      validFakePoolProfile(BOB_UID, ALICE_UID, now)
+    )
+  );
+
+  // Impersonating another createdByUid fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(synId2).set(
+      validFakePoolProfile(synId2, BOB_UID, now)
+    )
+  );
+
+  // Ghost field injection fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(synId2).set(
+      validFakePoolProfile(synId2, ALICE_UID, now, { id: synId2 })
+    )
+  );
+
+  // Creator update succeeds; cross-user update/delete fails
+  await assertSucceeds(
+    aliceDb.collection("profiles").doc(synId1).update({
+      bio: "Updated synthetic pool bio.",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("profiles").doc(synId1).update({
+      bio: "Hijacked synthetic doc.",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(bobDb.collection("profiles").doc(synId1).delete());
+});
+
+test("App pool profiles: batched creation of all 106 documents (6 demo_ + 100 syn_) succeeds and enforces safety", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  const demoIds = [
+    "demo_omar_30",
+    "demo_maya_28",
+    "demo_daniel_31",
+    "demo_soraya_29",
+    "demo_tariq_32",
+    "demo_maryam_27",
+  ];
+
+  // Spoofing verification on a demo_ doc fails
+  await assertFails(
+    aliceDb.collection("profiles").doc("demo_omar_30").set(
+      validFakePoolProfile("demo_omar_30", ALICE_UID, now, { phoneVerified: true })
+    )
+  );
+
+  // Batch write the 6 showcase demo_ users
+  const demoBatch = aliceDb.batch();
+  for (const demoId of demoIds) {
+    demoBatch.set(
+      aliceDb.collection("profiles").doc(demoId),
+      validFakePoolProfile(demoId, ALICE_UID, now, {
+        seedBatchId: "oryn_demo_showcase_01",
+        syntheticScenario: "showcase_member",
+        heritage: "Levantine & British",
+      })
+    );
+  }
+  await assertSucceeds(demoBatch.commit());
+
+  // Other user cannot hijack a demo_ profile
+  await assertFails(
+    bobDb.collection("profiles").doc("demo_omar_30").update({
+      bio: "Tampered",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  for (const batchStart of [0, 50]) {
+    const batch = aliceDb.batch();
+    for (let i = batchStart; i < batchStart + 50; i++) {
+      const gender = i < 50 ? "Man" : "Woman";
+      const idx = i < 50 ? i : i - 50;
+      const slug = gender === "Man" ? "man" : "woman";
+      const synId = `syn_oryn_dev_batch_01_${slug}_${String(idx + 1).padStart(3, "0")}`;
+      const ref = aliceDb.collection("profiles").doc(synId);
+      batch.set(
+        ref,
+        validFakePoolProfile(synId, ALICE_UID, now, {
+          gender,
+          interestedIn: [gender === "Man" ? "Woman" : "Man"],
+          age: 18 + (idx % 58),
+          preferredAgeMin: 18,
+          preferredAgeMax: 77,
+          preferredMaxDistanceKm: idx === 14 && gender === "Woman" ? 10 : 50,
+        })
+      );
+    }
+    await assertSucceeds(batch.commit());
+  }
+
+  const snap = await assertSucceeds(
+    aliceDb.collection("profiles").where("discoverable", "==", true).get()
+  );
+  if (snap.size !== 106) {
+    throw new Error(`Expected 106 documents in profiles, found ${snap.size}`);
+  }
 });

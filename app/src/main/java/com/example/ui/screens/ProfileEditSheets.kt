@@ -84,7 +84,8 @@ fun ProfileEditModalSheet(
                 schoolOfThought = profile.schoolOfThought.ifBlank { "Hanafi" },
                 practiceCadence = profile.practiceLevel.ifBlank { "Practicing Regularly" },
                 dietaryLiving = profile.dietaryLiving,
-                reflectionHabit = profile.reflectionHabit
+                reflectionHabit = profile.reflectionHabit,
+                customTraditionWriteIn = profile.customFaithWriteIn
             )
         )
     }
@@ -227,7 +228,10 @@ fun ProfileEditModalSheet(
                             faith = faithSel.resolvedTradition(),
                             faithBranch = faithSel.resolvedBranch(),
                             schoolOfThought = faithSel.resolvedSchool(),
-                            practiceLevel = faithSel.practiceCadence
+                            practiceLevel = faithSel.practiceCadence,
+                            dietaryLiving = faithSel.dietaryLiving,
+                            reflectionHabit = faithSel.reflectionHabit,
+                            customFaithWriteIn = faithSel.customTraditionWriteIn
                         )
                     )
                     onDismiss()

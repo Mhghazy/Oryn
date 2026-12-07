@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.MapboxLocationRepository
 import com.example.data.OrynDemoSeedData
+import com.example.data.OrynFakePoolSeedData
 import com.example.data.OrynRepository
 import com.example.data.PhoneNumberFormatter
 import com.example.data.PhoneVerificationHelper
@@ -83,6 +84,10 @@ data class DiscoverFeedBundle(
     val totalPoolCount: Int = 0,
     val syntheticMatchCount: Int = 0,
     val demoMatchCount: Int = 0,
+    val firestoreSyntheticCount: Int = 0,
+    val totalSeedablePoolCount: Int = OrynFakePoolSeedData.TOTAL_APP_POOL_COUNT,
+    val isLiveFirestoreSession: Boolean = false,
+    val lastFakePoolSyncError: String? = null,
     val candidates: List<DiscoveryProfile>,
     val incomingLikesByUid: Map<String, ConnectionLike>,
     val connectedMatchIdByPartner: Map<String, String> = emptyMap()
@@ -124,6 +129,8 @@ class OrynViewModel(
             else -> Triple(51.5203, -0.1554, "Marylebone")
         }
 
+    private val initialDisplayNameArg = initialDisplayName
+    private val initialSignUpDraft = signUpDraft
     private val seededCity = signUpDraft?.cityName?.trim()?.takeIf { it.isNotEmpty() } ?: "London"
     private val seededCoords = resolveCityDefaults(seededCity)
     private val seededName = signUpDraft?.displayName?.trim()?.takeIf { it.isNotEmpty() }
@@ -148,17 +155,13 @@ class OrynViewModel(
     val quizAnswersByMatch: StateFlow<Map<String, Map<String, Int>>> = _quizAnswersByMatch.asStateFlow()
 
     private val virtualProfilesById: Map<String, DiscoveryProfile> by lazy {
-        val syn = if (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
-            SyntheticDiscoverBridge.syntheticDiscoverProfiles()
-        } else {
-            emptyList()
-        }
-        (OrynDemoSeedData.allDemoCandidates() + syn).associateBy { it.userId }
+        (OrynDemoSeedData.allDemoCandidates() + OrynFakePoolSeedData.default100Records().map { it.profile })
+            .associateBy { it.userId }
     }
     private val discoveredProfilesCache = mutableMapOf<String, DiscoveryProfile>()
 
     private fun isVirtualCandidateUid(uid: String): Boolean =
-        uid.startsWith("demo_") || SyntheticDiscoverBridge.isSyntheticProfile(uid)
+        uid.startsWith("demo_") || OrynFakePoolSeedData.isFakePoolUser(uid)
 
     private fun isVirtualMatchId(matchId: String): Boolean =
         matchId.startsWith("demo_") || matchId.startsWith("virtual_")
@@ -197,24 +200,30 @@ class OrynViewModel(
         }.toUiStateFlow("Unable to load mindful connections")
 
     private val _includeSyntheticPool = MutableStateFlow(
-        BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+        !isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)
     )
     private val _virtualPerspective = MutableStateFlow(VirtualDiscoverPerspective.ACTIVE_PROFILE)
     private val _worldwideDiscoveryOverride = MutableStateFlow(false)
+    private val _lastFakePoolSyncError = MutableStateFlow<String?>(null)
 
     private val discoverDebugControls = combine(
         _includeSyntheticPool,
         _virtualPerspective,
-        _worldwideDiscoveryOverride
-    ) { includeSyn, perspective, worldwide ->
-        Triple(includeSyn, perspective, worldwide)
+        _worldwideDiscoveryOverride,
+        _lastFakePoolSyncError
+    ) { includeSyn, perspective, worldwide, syncErr ->
+        arrayOf<Any?>(includeSyn, perspective, worldwide, syncErr)
     }
 
+    private val _discoverHistory = MutableStateFlow<List<String>>(emptyList())
+    val discoverHistory: StateFlow<List<String>> = _discoverHistory.asStateFlow()
+
     fun setIncludeSyntheticPool(enabled: Boolean) {
-        _includeSyntheticPool.value = enabled && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+        _includeSyntheticPool.value = enabled && (!isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE))
     }
 
     fun selectVirtualPerspective(perspective: VirtualDiscoverPerspective) {
+        _discoverHistory.value = emptyList()
         _virtualPerspective.value = perspective
     }
 
@@ -222,10 +231,22 @@ class OrynViewModel(
         _worldwideDiscoveryOverride.value = enabled
     }
 
-    private val rawDiscoverableProfiles: Flow<List<DiscoveryProfile>> =
-        if (isLocalSession) _localCandidates
-        else repository.observeDiscoverableProfiles(initialUserId)
-            .map { live -> (live + OrynDemoSeedData.allDemoCandidates()).distinctBy { it.userId } }
+    private val seedableAppPoolIds: Set<String> by lazy {
+        OrynFakePoolSeedData.allSeedableAppPoolRecords().map { it.profile.userId }.toSet()
+    }
+
+    private val rawDiscoverableProfilesWithRemoteCount: Flow<Pair<List<DiscoveryProfile>, Int>> =
+        if (isLocalSession) {
+            _localCandidates.map { it to 0 }
+        } else {
+            repository.observeDiscoverableProfiles(initialUserId)
+                .map { live ->
+                    val remoteIds = live.map { it.userId }.toSet()
+                    val syncedPoolCount = seedableAppPoolIds.count { it in remoteIds }
+                    val merged = (live + OrynDemoSeedData.allDemoCandidates()).distinctBy { it.userId }
+                    merged to syncedPoolCount
+                }
+        }
 
     private val combinedLikesAndMatches: Flow<UiState<Pair<List<ConnectionLike>, List<MatchThread>>>> =
         combine(likesState, matchesState) { lkState, mState ->
@@ -241,11 +262,16 @@ class OrynViewModel(
     val discoverBundleState: StateFlow<UiState<DiscoverFeedBundle>> = combine(
         accountState,
         myProfileState,
-        rawDiscoverableProfiles,
+        rawDiscoverableProfilesWithRemoteCount,
         combinedLikesAndMatches,
         discoverDebugControls
-    ) { accState, profState, profiles, lkMatchState, controls ->
-        val (includeSyn, perspective, worldwideOverride) = controls
+    ) { accState, profState, profilesPair, lkMatchState, controls ->
+        val profiles = profilesPair.first
+        val remoteSyncedPoolCount = profilesPair.second
+        val includeSyn = controls[0] as Boolean
+        val perspective = controls[1] as VirtualDiscoverPerspective
+        val worldwideOverride = controls[2] as Boolean
+        val fakePoolSyncError = controls[3] as String?
         when {
             accState is UiState.Error -> UiState.Error(accState.message)
             profState is UiState.Error -> UiState.Error(profState.message)
@@ -293,30 +319,44 @@ class OrynViewModel(
                     .filter { it.toUid == account.userId && it.status == "pending" }
                     .associateBy { it.fromUid }
                 val excluded = if (isViewingOwnPerspective) {
-                    account.passedUids.toSet() + sentToUids
+                    account.passedUids.toSet() + account.blockedUids.toSet() + sentToUids
                 } else {
                     sentToUids
                 }
 
-                val syntheticPool = if (includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+                val localFallbackSynthetic = if (isLocalSession && includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
                     SyntheticDiscoverBridge.syntheticDiscoverProfiles()
                 } else {
                     emptyList()
                 }
-                val mergedPool = (profiles + syntheticPool).distinctBy { it.userId }
+                val visibleFirestoreProfiles = if (includeSyn) {
+                    profiles
+                } else {
+                    profiles.filterNot { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
+                }
+                val firestoreSyntheticCount = if (isLocalSession) {
+                    0
+                } else {
+                    remoteSyncedPoolCount
+                }
+                val mergedPool = (visibleFirestoreProfiles + localFallbackSynthetic).distinctBy { it.userId }
                 val ranked = OrynCompatibilityEngine.filterAndRank(account, myProfile, mergedPool, excluded)
-                val syntheticMatchCount = ranked.count { SyntheticDiscoverBridge.isSyntheticProfile(it.userId) }
+                val syntheticMatchCount = ranked.count { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
 
                 UiState.Success(
                     DiscoverFeedBundle(
                         account = account,
                         myProfile = myProfile,
                         perspective = perspective,
-                        includeSyntheticPool = includeSyn && SyntheticDiscoverBridge.IS_AVAILABLE,
+                        includeSyntheticPool = includeSyn && (!isLocalSession || SyntheticDiscoverBridge.IS_AVAILABLE),
                         worldwideDiscoveryOverride = worldwideOverride,
                         totalPoolCount = mergedPool.size,
                         syntheticMatchCount = syntheticMatchCount,
                         demoMatchCount = (ranked.size - syntheticMatchCount).coerceAtLeast(0),
+                        firestoreSyntheticCount = firestoreSyntheticCount,
+                        totalSeedablePoolCount = seedableAppPoolIds.size,
+                        isLiveFirestoreSession = !isLocalSession,
+                        lastFakePoolSyncError = fakePoolSyncError,
                         candidates = ranked,
                         incomingLikesByUid = incomingPendingMap,
                         connectedMatchIdByPartner = connectedMap
@@ -340,7 +380,13 @@ class OrynViewModel(
             } else {
                 repository.observeMessages(matchId, currentUserId)
                     .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }
-                    .catch { emit(UiState.Error(it.message ?: "Unable to load messages")) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        emit(UiState.Error((firestoreError ?: error).message ?: "Unable to load messages"))
+                    }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
@@ -354,8 +400,17 @@ class OrynViewModel(
     private val _isSearchingPlaces = MutableStateFlow(false)
     val isSearchingPlaces: StateFlow<Boolean> = _isSearchingPlaces.asStateFlow()
 
+    private val _isInitializingAccount = MutableStateFlow(!isLocalSession)
+    val isInitializingAccount: StateFlow<Boolean> = _isInitializingAccount.asStateFlow()
+
+    private val _accountInitError = MutableStateFlow<String?>(null)
+    val accountInitError: StateFlow<String?> = _accountInitError.asStateFlow()
+
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _isSyncingFakePool = MutableStateFlow(false)
+    val isSyncingFakePool: StateFlow<Boolean> = _isSyncingFakePool.asStateFlow()
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
@@ -369,8 +424,42 @@ class OrynViewModel(
         if (isLocalSession) {
             seedLocalSession(initialDemoPersona ?: DemoPersona.CUSTOM, signUpDraft)
         } else {
+            initializeRemoteSession()
             viewModelScope.launch {
-                repository.ensureAccountInitialized(seededEmail, initialDisplayName, seededPhone, signUpDraft)
+                accountState.collect { state ->
+                    val acc = (state as? UiState.Success)?.data ?: return@collect
+                    if (acc.idVerified && _idTelemetry.value.status != "verified") {
+                        val docType = IdDocumentType.entries.firstOrNull {
+                            it.name.equals(acc.verifiedDocType, ignoreCase = true)
+                        } ?: IdDocumentType.NATIONAL_ID
+                        _idTelemetry.update {
+                            it.copy(
+                                documentType = docType,
+                                frontCaptured = true,
+                                backCaptured = true,
+                                selfieCaptured = true,
+                                status = "verified"
+                            )
+                        }
+                    }
+                    if (acc.phoneVerified && !_phoneOtpState.value.verified) {
+                        _phoneOtpState.update {
+                            it.copy(
+                                phoneNumber = acc.phoneNumber.ifBlank { it.phoneNumber },
+                                channel = acc.phoneChannel.ifBlank { it.channel },
+                                verified = true,
+                                sandboxOtpHint = null
+                            )
+                        }
+                    } else if (acc.phoneNumber.isNotBlank() && seededPhone.isBlank() && !_phoneOtpState.value.verified) {
+                        _phoneOtpState.update {
+                            it.copy(
+                                phoneNumber = acc.phoneNumber,
+                                channel = acc.phoneChannel.ifBlank { it.channel }
+                            )
+                        }
+                    }
+                }
             }
         }
         val initialPhone = PhoneNumberFormatter.normalizeToE164(seededPhone) ?: "+447700900123"
@@ -386,6 +475,32 @@ class OrynViewModel(
                 allowFakeNumberTesting = true
             )
             startCountdown()
+        }
+    }
+
+    fun retrySync() {
+        if (isLocalSession) return
+        initializeRemoteSession()
+    }
+
+    private fun initializeRemoteSession() {
+        if (isLocalSession) return
+        viewModelScope.launch {
+            _isInitializingAccount.value = true
+            _accountInitError.value = null
+            val initRes = repository.ensureAccountInitialized(
+                email = seededEmail,
+                displayName = initialDisplayNameArg,
+                phoneNumber = seededPhone,
+                signUpDraft = initialSignUpDraft
+            )
+            initRes.onFailure { err ->
+                val detail = err.localizedMessage ?: "Failed to initialize Cloud Firestore account"
+                _accountInitError.value = detail
+                _bannerMessage.value = detail
+            }
+            _isInitializingAccount.value = false
+            syncFakePoolToFirestoreInternal(announceIfAlreadySynced = false)
         }
     }
 
@@ -460,6 +575,7 @@ class OrynViewModel(
     fun switchDemoPersona(persona: DemoPersona) {
         if (!isLocalSession) return
         _activeMatchId.value = null
+        _discoverHistory.value = emptyList()
         seedLocalSession(persona, null)
         _bannerMessage.value = "Switched interactive demo to ${persona.displayLabel}"
     }
@@ -467,6 +583,49 @@ class OrynViewModel(
     fun clearBanner() {
         _bannerMessage.value = null
         _bannerActionMatchId.value = null
+    }
+
+    fun syncFakePoolToFirestoreNow() {
+        if (isLocalSession || _isSyncingFakePool.value) return
+        viewModelScope.launch {
+            syncFakePoolToFirestoreInternal(announceIfAlreadySynced = true)
+        }
+    }
+
+    private suspend fun syncFakePoolToFirestoreInternal(announceIfAlreadySynced: Boolean) {
+        if (isLocalSession) return
+        _isSyncingFakePool.value = true
+        _lastFakePoolSyncError.value = null
+        try {
+            if ((accountState.value as? UiState.Success)?.data == null) {
+                repository.ensureAccountInitialized(
+                    seededEmail,
+                    initialDisplayNameArg,
+                    seededPhone,
+                    initialSignUpDraft
+                )
+            }
+            repository.seedFakePoolUsersToFirestore()
+                .onSuccess { res ->
+                    if (!res.lastError.isNullOrBlank() && res.failedCount > 0) {
+                        _lastFakePoolSyncError.value = "Seeded ${res.seededCount}, failed ${res.failedCount}: ${res.lastError}"
+                        _bannerMessage.value = "Synced ${res.seededCount}, failed ${res.failedCount}: ${res.lastError}"
+                    } else if (res.seededCount > 0) {
+                        _lastFakePoolSyncError.value = null
+                        _bannerMessage.value = "Synced ${res.seededCount} app users to Firebase Firestore (${res.seededCount + res.alreadyPresentCount}/${res.totalCount})"
+                    } else if (announceIfAlreadySynced) {
+                        _lastFakePoolSyncError.value = null
+                        _bannerMessage.value = "All ${res.alreadyPresentCount}/${res.totalCount} app users are already synced in Cloud Firestore"
+                    }
+                }
+                .onFailure { err ->
+                    val detail = err.localizedMessage ?: err::class.simpleName ?: "Permission or network error"
+                    _lastFakePoolSyncError.value = detail
+                    _bannerMessage.value = "Cloud Firestore sync error: $detail"
+                }
+        } finally {
+            _isSyncingFakePool.value = false
+        }
     }
 
     fun openMatchChat(matchId: String?) {
@@ -539,12 +698,36 @@ class OrynViewModel(
     fun markSelfieVerified() {
         _idTelemetry.update { it.copy(selfieCaptured = true) }
         _bannerMessage.value = "Liveness selfie aligned & encrypted"
+        if (!isLocalSession) {
+            val current = _idTelemetry.value
+            viewModelScope.launch {
+                repository.updateVerificationStatus(
+                    idVerified = current.status == "verified",
+                    verifiedDocType = current.documentType.name.lowercase(),
+                    photoVerified = true
+                )
+            }
+        }
     }
 
     private fun markLocalIdVerified(type: IdDocumentType) {
-        _localAccount.update { it?.copy(idVerified = true, verifiedDocType = type.name.lowercase()) }
-        _localProfile.update { it?.copy(idVerified = true, photoVerified = true) }
-        _bannerMessage.value = "${type.label} verified via 256-bit vault!"
+        if (isLocalSession) {
+            _localAccount.update { it?.copy(idVerified = true, verifiedDocType = type.name.lowercase()) }
+            _localProfile.update { it?.copy(idVerified = true, photoVerified = true) }
+            _bannerMessage.value = "${type.label} verified via 256-bit vault!"
+            return
+        }
+        viewModelScope.launch {
+            repository.updateVerificationStatus(
+                idVerified = true,
+                verifiedDocType = type.name.lowercase(),
+                photoVerified = true
+            ).onSuccess {
+                _bannerMessage.value = "${type.label} verified & synced to Cloud Firestore!"
+            }.onFailure { err ->
+                _bannerMessage.value = err.localizedMessage ?: "Failed to sync verification status"
+            }
+        }
     }
 
     // Phone OTP
@@ -798,11 +981,35 @@ class OrynViewModel(
     }
 
     fun passCandidate(targetUid: String, currentPassed: List<String>) {
+        _discoverHistory.update { (it.filterNot { id -> id == targetUid } + targetUid).takeLast(50) }
         if (isLocalSession) {
             _localAccount.update { it?.copy(passedUids = (currentPassed + targetUid).distinct()) }
             return
         }
         viewModelScope.launch { repository.passProfile(targetUid, currentPassed) }
+    }
+
+    fun recordDiscoverHistory(candidateUid: String) {
+        _discoverHistory.update { (it.filterNot { id -> id == candidateUid } + candidateUid).takeLast(50) }
+    }
+
+    fun returnToLastProfile(
+        currentPassed: List<String>,
+        onRestored: (String) -> Unit
+    ) {
+        val stack = _discoverHistory.value
+        val lastUid = stack.lastOrNull() ?: return
+        _discoverHistory.value = stack.dropLast(1)
+        if (lastUid in currentPassed) {
+            if (isLocalSession) {
+                _localAccount.update { acc ->
+                    acc?.copy(passedUids = acc.passedUids.filterNot { it == lastUid })
+                }
+            } else {
+                viewModelScope.launch { repository.unpassProfile(lastUid, currentPassed) }
+            }
+        }
+        onRestored(lastUid)
     }
 
     fun connectWithIntention(
@@ -928,7 +1135,15 @@ class OrynViewModel(
             return
         }
         viewModelScope.launch {
-            val res = repository.sendLike(myProfile, targetProfile, note, incomingLike)
+            val res = repository.sendLike(
+                myProfile = myProfile,
+                targetProfile = targetProfile,
+                note = note,
+                incomingLikeFromTarget = incomingLike,
+                interactionType = interactionType,
+                promptQuestion = promptQuestion,
+                targetPhotoCaption = targetPhotoCaption
+            )
             res.onSuccess { matched ->
                 _bannerMessage.value = if (matched) "Mutual connection with ${targetProfile.displayName}!" else "Thoughtful invitation sent"
             }.onFailure { _bannerMessage.value = it.localizedMessage ?: "Could not send connection" }
@@ -1055,7 +1270,7 @@ class OrynViewModel(
             return
         }
         viewModelScope.launch {
-            repository.sendMessage(match, cleanText, messageType)
+            repository.sendMessage(match, cleanText, messageType, audioDurationSeconds)
                 .onSuccess { onSent() }
                 .onFailure { _bannerMessage.value = it.localizedMessage ?: "Failed to send message" }
         }
@@ -1143,20 +1358,26 @@ class OrynViewModel(
             ?: seededName
         val updated = OrynChessEngine.applyMove(currentState, from, to, myName) ?: return
         _chessByMatch.update { it + (match.id to updated) }
-        _localMatches.update { list ->
-            list.map { if (it.id == match.id) it.copy(activeGameType = "chess", activeGameStatus = "in_progress") else it }
-        }
-        viewModelScope.launch {
-            delay(650L)
-            val latest = _chessByMatch.value[match.id] ?: return@launch
-            val replyMove = OrynChessEngine.pickSimulatedPartnerMove(latest) ?: return@launch
-            val afterPartner = OrynChessEngine.applyMove(
-                latest,
-                replyMove.first,
-                replyMove.second,
-                match.partnerName(currentUserId)
-            ) ?: return@launch
-            _chessByMatch.update { it + (match.id to afterPartner) }
+        if (isLocalSession || isVirtualMatchId(match.id)) {
+            _localMatches.update { list ->
+                list.map { if (it.id == match.id) it.copy(activeGameType = "chess", activeGameStatus = "in_progress") else it }
+            }
+            viewModelScope.launch {
+                delay(650L)
+                val latest = _chessByMatch.value[match.id] ?: return@launch
+                val replyMove = OrynChessEngine.pickSimulatedPartnerMove(latest) ?: return@launch
+                val afterPartner = OrynChessEngine.applyMove(
+                    latest,
+                    replyMove.first,
+                    replyMove.second,
+                    match.partnerName(currentUserId)
+                ) ?: return@launch
+                _chessByMatch.update { it + (match.id to afterPartner) }
+            }
+        } else {
+            viewModelScope.launch {
+                repository.updateMatchGameState(match, "chess", "in_progress")
+            }
         }
     }
 
@@ -1172,27 +1393,59 @@ class OrynViewModel(
     }
 
     fun closeMatchWithKindness(match: MatchThread, reasonText: String) {
-        val now = Timestamp(Date())
-        val closureMsg = ChatMessage(
-            id = "close_${System.currentTimeMillis()}",
-            senderUid = currentUserId,
-            participantUids = match.participantUids,
-            text = reasonText,
-            messageType = "kind_closure",
-            createdAt = now
-        )
-        _localMessagesByMatch.update { cur -> cur + (match.id to (cur[match.id].orEmpty() + closureMsg)) }
-        _localMatches.update { list ->
-            list.map {
-                if (it.id == match.id) it.copy(
-                    closedWithKindness = true,
-                    closureReason = reasonText,
-                    lastMessage = "Closed with kindness",
-                    lastMessageAt = now
-                ) else it
+        if (isLocalSession || isVirtualMatchId(match.id)) {
+            val now = Timestamp(Date())
+            val closureMsg = ChatMessage(
+                id = "close_${System.currentTimeMillis()}",
+                senderUid = currentUserId,
+                participantUids = match.participantUids,
+                text = reasonText,
+                messageType = "kind_closure",
+                createdAt = now
+            )
+            _localMessagesByMatch.update { cur -> cur + (match.id to (cur[match.id].orEmpty() + closureMsg)) }
+            _localMatches.update { list ->
+                list.map {
+                    if (it.id == match.id) it.copy(
+                        closedWithKindness = true,
+                        closureReason = reasonText,
+                        lastMessage = "Closed with kindness",
+                        lastMessageAt = now
+                    ) else it
+                }
+            }
+            _bannerActionMatchId.value = null
+            _bannerMessage.value = "Sent respectful Kind Closure to ${match.partnerName(currentUserId)}"
+            return
+        }
+        viewModelScope.launch {
+            repository.closeMatchWithKindness(match, reasonText)
+                .onSuccess {
+                    _bannerActionMatchId.value = null
+                    _bannerMessage.value = "Sent respectful Kind Closure to ${match.partnerName(currentUserId)}"
+                }
+                .onFailure { err ->
+                    _bannerMessage.value = err.localizedMessage ?: "Could not close conversation"
+                }
+        }
+    }
+
+    fun deleteAccountAndSignOut(onSignOut: () -> Unit) {
+        if (isLocalSession) {
+            _bannerMessage.value = "Local session closed."
+            onSignOut()
+            return
+        }
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.deleteMyAccountAndProfile()
+            _isSaving.value = false
+            res.onSuccess {
+                _bannerMessage.value = "Account and profile deleted from Cloud Firestore."
+                onSignOut()
+            }.onFailure { err ->
+                _bannerMessage.value = err.localizedMessage ?: "Failed to delete account from Cloud Firestore"
             }
         }
-        _bannerActionMatchId.value = null
-        _bannerMessage.value = "Sent respectful Kind Closure to ${match.partnerName(currentUserId)}"
     }
 }

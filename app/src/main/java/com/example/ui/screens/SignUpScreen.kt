@@ -923,7 +923,30 @@ fun SignUpScreen(
             TextButton(
                 enabled = !isLoadingGoogle,
                 onClick = {
-                    val draft = validateAndBuildDraft(requirePassword = false) ?: return@TextButton
+                    if (computedAge !in 18L..99L) {
+                        errorMessage = "You must be 18 or older to join Oryn."
+                        return@TextButton
+                    }
+                    if (!acceptedPledge) {
+                        errorMessage = "Please confirm the 18+ community covenant before continuing."
+                        return@TextButton
+                    }
+                    val draft = validateAndBuildDraft(requirePassword = false) ?: SignUpDraft(
+                        displayName = displayName.trim(),
+                        dateOfBirthIso = dobIso,
+                        age = computedAge,
+                        gender = gender,
+                        relationshipStatus = relationshipStatus,
+                        countryIso3 = selectedCountry.iso3,
+                        countryName = selectedCountry.name,
+                        dialCode = selectedCountry.dialCode,
+                        cityName = defaultCityForCountry(selectedCountry.iso3),
+                        email = email.trim(),
+                        phoneNumber = "",
+                        isVirtualEmailAlias = useVirtualRelayAlias && email.trim().isNotBlank(),
+                        acceptedPledge = acceptedPledge
+                    )
+                    errorMessage = null
                     onPrepareSignUpDraft(draft)
                     isLoadingGoogle = true
                     onGoogleSignInClicked(
@@ -940,7 +963,7 @@ fun SignUpScreen(
                     .testTag("sign_up_google_button")
             ) {
                 Text(
-                    text = if (isLoadingGoogle) "Connecting Google..." else "Or continue with Google",
+                    text = if (isLoadingGoogle) "Connecting Google..." else "Continue with Google • Cloud Sync",
                     style = MaterialTheme.typography.labelLarge,
                     color = OrynTerracotta
                 )

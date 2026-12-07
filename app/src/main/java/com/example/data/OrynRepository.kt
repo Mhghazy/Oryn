@@ -17,6 +17,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,14 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+
+data class FakePoolSeedResult(
+    val totalCount: Int,
+    val seededCount: Int,
+    val alreadyPresentCount: Int,
+    val failedCount: Int = 0,
+    val lastError: String? = null
+)
 
 class OrynRepository(
     private val db: FirebaseFirestore,
@@ -38,6 +47,18 @@ class OrynRepository(
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+    }
+
+    private fun normalizeLocationPrecision(raw: String): String = when (raw.trim().lowercase()) {
+        "city" -> "city"
+        "regional", "commute" -> "regional"
+        else -> "neighborhood"
+    }
+
+    private fun normalizeReachMode(raw: String): String = when (raw.trim().lowercase()) {
+        "regional" -> "regional"
+        "worldwide" -> "worldwide"
+        else -> "local"
     }
 
     private fun <T> Flow<T>.logFirestoreErrors(uid: String, operation: OperationType, path: String): Flow<T> =
@@ -134,10 +155,12 @@ class OrynRepository(
         email: String,
         displayName: String,
         phoneNumber: String = "",
-        signUpDraft: SignUpDraft? = null
+        signUpDraft: SignUpDraft? = null,
+        firebasePhoneVerified: Boolean = !auth.currentUser?.phoneNumber.isNullOrBlank()
     ): Result<Unit> {
-        val uid = auth.currentUser?.uid
+        val currentUser = auth.currentUser
             ?: return Result.failure(IllegalStateException("User not signed in"))
+        val uid = currentUser.uid
         val userPath = "users/$uid"
         val resolvedCity = signUpDraft?.cityName?.trim()?.takeIf { it.isNotEmpty() }?.take(100) ?: "London"
         val (defaultLat, defaultLon, defaultNeighborhood) = when (resolvedCity.lowercase()) {
@@ -149,11 +172,19 @@ class OrynRepository(
             else -> Triple(51.5074, -0.1278, "Marylebone")
         }
         val resolvedName = signUpDraft?.displayName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: displayName.trim().ifBlank { "Oryn Member" }
+            ?: displayName.trim().ifBlank { currentUser.displayName?.trim().orEmpty() }.ifBlank { "Oryn Member" }
         val resolvedAge = (signUpDraft?.age ?: 28L).coerceIn(18L, 99L)
         val resolvedGender = signUpDraft?.gender?.trim()?.takeIf { it.isNotEmpty() }?.take(40) ?: "Woman"
         val resolvedEmail = signUpDraft?.email?.trim()?.takeIf { it.isNotEmpty() }
-            ?: email.trim()
+            ?: email.trim().ifBlank { currentUser.email?.trim().orEmpty() }
+        val resolvedPhone = phoneNumber.trim().ifBlank { signUpDraft?.phoneNumber?.trim().orEmpty() }.take(32)
+        val isPhoneVerified = firebasePhoneVerified && resolvedPhone.isNotBlank()
+        val resolvedCountryIso3 = signUpDraft?.countryIso3?.trim()?.takeIf { it.isNotEmpty() }?.take(8) ?: "GBR"
+        val resolvedCountryName = signUpDraft?.countryName?.trim()?.takeIf { it.isNotEmpty() }?.take(80) ?: "United Kingdom"
+        val resolvedDialCode = signUpDraft?.dialCode?.trim()?.takeIf { it.isNotEmpty() }?.take(12) ?: "+44"
+        val resolvedDob = signUpDraft?.dateOfBirthIso?.trim()?.takeIf { it.isNotEmpty() }?.take(20) ?: "1998-03-28"
+        val resolvedMaritalStatus = signUpDraft?.relationshipStatus?.trim()?.takeIf { it.isNotEmpty() }?.take(60) ?: "Single"
+        val resolvedCovenantAccepted = signUpDraft?.acceptedPledge ?: true
 
         return try {
             val userRef = db.collection("users").document(uid)
@@ -162,12 +193,16 @@ class OrynRepository(
                 val initialAccount = UserAccount(
                     userId = uid,
                     email = resolvedEmail,
-                    phoneNumber = phoneNumber,
-                    phoneVerified = phoneNumber.isNotBlank(),
+                    phoneNumber = resolvedPhone,
+                    phoneVerified = isPhoneVerified,
+                    countryIso3 = resolvedCountryIso3,
+                    countryName = resolvedCountryName,
+                    dialCode = resolvedDialCode,
                     latitude = defaultLat,
                     longitude = defaultLon,
                     cityName = resolvedCity,
                     neighborhoodName = defaultNeighborhood,
+                    covenantAccepted = resolvedCovenantAccepted,
                     onboardingComplete = false
                 )
                 userRef.set(initialAccount.toCreateMap()).await()
@@ -179,14 +214,17 @@ class OrynRepository(
                     userId = uid,
                     displayName = resolvedName.take(60),
                     age = resolvedAge,
+                    dateOfBirthIso = resolvedDob,
                     gender = resolvedGender,
                     interestedIn = defaultInterestedInForGender(resolvedGender),
+                    maritalStatus = resolvedMaritalStatus,
                     faith = "Muslim",
+                    primaryNationality = resolvedCountryIso3,
                     cityName = resolvedCity,
                     neighborhoodName = defaultNeighborhood,
                     latitude = defaultLat,
                     longitude = defaultLon,
-                    phoneVerified = phoneNumber.isNotBlank(),
+                    phoneVerified = isPhoneVerified,
                     discoverable = false
                 )
                 profileRef.set(initialProfile.toCreateMap()).await()
@@ -196,6 +234,96 @@ class OrynRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, userPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun seedFakePoolUsersToFirestore(): Result<FakePoolSeedResult> {
+        val path = "profiles"
+        return try {
+            val uid = requireUserId()
+            val records = OrynFakePoolSeedData.allSeedableAppPoolRecords()
+            val query = db.collection("profiles").whereEqualTo("discoverable", true)
+            val existingSnap = try {
+                query.get(Source.SERVER).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                query.get().await()
+            }
+            val existingIds = existingSnap.documents.map { it.id }.toSet()
+            val syntheticExistingCount = records.count { it.profile.userId in existingIds }
+            val missing = records.filter { it.profile.userId !in existingIds }
+
+            if (missing.isEmpty()) {
+                return Result.success(
+                    FakePoolSeedResult(
+                        totalCount = records.size,
+                        seededCount = 0,
+                        alreadyPresentCount = syntheticExistingCount
+                    )
+                )
+            }
+
+            var seededNow = 0
+            var alreadyPresent = syntheticExistingCount
+            var failedNow = 0
+            var firstError: Exception? = null
+
+            missing.chunked(20).forEach { chunk ->
+                try {
+                    val batch = db.batch()
+                    chunk.forEach { rec ->
+                        val docRef = db.collection("profiles").document(rec.profile.userId)
+                        batch.set(docRef, rec.toFirestoreMap(createdByUid = uid))
+                    }
+                    batch.commit().await()
+                    seededNow += chunk.size
+                } catch (batchEx: CancellationException) {
+                    throw batchEx
+                } catch (batchEx: Exception) {
+                    if (firstError == null) firstError = batchEx
+                    handleFirestoreError(batchEx, OperationType.WRITE, path)
+                    // Fallback per-document so a single pre-existing doc never blocks the remaining writes
+                    chunk.forEach { rec ->
+                        val docRef = db.collection("profiles").document(rec.profile.userId)
+                        try {
+                            val snap = docRef.get().await()
+                            if (snap.exists()) {
+                                alreadyPresent += 1
+                            } else {
+                                docRef.set(rec.toFirestoreMap(createdByUid = uid)).await()
+                                seededNow += 1
+                            }
+                        } catch (docEx: CancellationException) {
+                            throw docEx
+                        } catch (docEx: Exception) {
+                            failedNow += 1
+                            if (firstError == null) firstError = docEx
+                            handleFirestoreError(docEx, OperationType.CREATE, docRef.path)
+                        }
+                    }
+                }
+            }
+
+            val failure = firstError
+            if (seededNow == 0 && alreadyPresent < records.size && failure != null) {
+                return Result.failure(failure)
+            }
+
+            Result.success(
+                FakePoolSeedResult(
+                    totalCount = records.size,
+                    seededCount = seededNow,
+                    alreadyPresentCount = alreadyPresent,
+                    failedCount = failedNow,
+                    lastError = firstError?.localizedMessage
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -210,49 +338,71 @@ class OrynRepository(
             require(profile.displayName.isNotBlank()) { "Display name is required" }
             require(profile.age in 18L..99L) { "Age must be between 18 and 99" }
 
+            val effectiveDiscoverable = !account.discreetMode && !account.sanctuaryBreak
+            val normalizedAccount = account.copy(userId = uid)
+            val normalizedProfile = profile.copy(userId = uid, discoverable = effectiveDiscoverable)
+
             val userRef = db.collection("users").document(uid)
             currentPath = userRef.path
             val userSnap = userRef.get().await()
             if (!userSnap.exists()) {
-                userRef.set(account.copy(userId = uid).toCreateMap()).await()
+                userRef.set(normalizedAccount.toCreateMap()).await()
             } else {
-                val updateAccountMap = mutableMapOf<String, Any>(
-                    "phoneVerified" to account.phoneVerified,
-                    "phoneChannel" to account.phoneChannel.ifBlank { "sms" },
-                    "minAge" to account.minAge.coerceIn(18L, 99L),
-                    "maxAge" to account.maxAge.coerceIn(account.minAge.coerceIn(18L, 99L), 99L),
-                    "maxDistanceKm" to account.maxDistanceKm.coerceIn(5L, 500L),
-                    "locationPrecision" to account.locationPrecision.ifBlank { "neighborhood" },
-                    "reachMode" to account.reachMode.ifBlank { "local" },
-                    "discreetMode" to account.discreetMode,
-                    "latitude" to account.latitude.coerceIn(-90.0, 90.0),
-                    "longitude" to account.longitude.coerceIn(-180.0, 180.0),
-                    "cityName" to account.cityName.ifBlank { "London" }.take(100),
-                    "onboardingComplete" to account.onboardingComplete,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                if (account.phoneNumber.isNotBlank()) {
-                    updateAccountMap["phoneNumber"] = account.phoneNumber.take(32)
-                }
-                if (account.neighborhoodName.isNotBlank()) {
-                    updateAccountMap["neighborhoodName"] = account.neighborhoodName.take(100)
-                }
-                userRef.update(updateAccountMap).await()
+                userRef.update(normalizedAccount.toUpdateMap()).await()
             }
 
             val profileRef = db.collection("profiles").document(uid)
             currentPath = profileRef.path
             val profileSnap = profileRef.get().await()
             if (!profileSnap.exists()) {
-                profileRef.set(profile.copy(userId = uid).toCreateMap()).await()
+                profileRef.set(normalizedProfile.toCreateMap()).await()
             } else {
-                profileRef.update(profile.copy(userId = uid).toUpdateMap()).await()
+                profileRef.update(normalizedProfile.toUpdateMap()).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, currentPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateVerificationStatus(
+        idVerified: Boolean,
+        verifiedDocType: String,
+        photoVerified: Boolean
+    ): Result<Unit> {
+        var currentPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            currentPath = userRef.path
+            if (userRef.get().await().exists()) {
+                userRef.update(
+                    mapOf(
+                        "idVerified" to idVerified,
+                        "verifiedDocType" to verifiedDocType.trim().take(40),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            val profileRef = db.collection("profiles").document(uid)
+            currentPath = profileRef.path
+            if (profileRef.get().await().exists()) {
+                profileRef.update(
+                    mapOf(
+                        "idVerified" to idVerified,
+                        "photoVerified" to (photoVerified || idVerified),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, currentPath)
             Result.failure(e)
         }
     }
@@ -349,8 +499,8 @@ class OrynRepository(
                 "longitude" to longitude.coerceIn(-180.0, 180.0),
                 "cityName" to cityName.ifBlank { "London" }.take(100),
                 "maxDistanceKm" to maxDistanceKm.coerceIn(5L, 500L),
-                "locationPrecision" to locationPrecision,
-                "reachMode" to reachMode,
+                "locationPrecision" to normalizeLocationPrecision(locationPrecision),
+                "reachMode" to normalizeReachMode(reachMode),
                 "minAge" to minAge.coerceIn(18L, 99L),
                 "maxAge" to maxAge.coerceIn(minAge.coerceIn(18L, 99L), 99L),
                 "discreetMode" to discreetMode,
@@ -407,11 +557,36 @@ class OrynRepository(
         }
     }
 
+    suspend fun unpassProfile(targetUid: String, currentPassed: List<String>): Result<Unit> {
+        var currentPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val updated = currentPassed.filterNot { it == targetUid }.distinct().takeLast(100)
+            val userRef = db.collection("users").document(uid)
+            currentPath = userRef.path
+            userRef.update(
+                mapOf(
+                    "passedUids" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, currentPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun sendLike(
         myProfile: DiscoveryProfile,
         targetProfile: DiscoveryProfile,
         note: String,
-        incomingLikeFromTarget: ConnectionLike?
+        incomingLikeFromTarget: ConnectionLike?,
+        interactionType: String = "prompt_reply",
+        promptQuestion: String = targetProfile.promptQuestion,
+        targetPhotoCaption: String = ""
     ): Result<Boolean> {
         var currentPath = "likes"
         return try {
@@ -424,6 +599,11 @@ class OrynRepository(
                 return Result.success(true)
             }
 
+            val normalizedType = when (interactionType.trim().lowercase()) {
+                "card_like" -> "card_like"
+                "photo_comment" -> "photo_comment"
+                else -> "prompt_reply"
+            }
             val likeId = "${uid}__${targetProfile.userId}"
             val likeRef = db.collection("likes").document(likeId)
             currentPath = likeRef.path
@@ -434,7 +614,10 @@ class OrynRepository(
                 "fromDisplayName" to myProfile.displayName.ifBlank { "Oryn Member" }.take(60),
                 "fromAge" to myProfile.age.coerceIn(18L, 99L),
                 "fromCity" to myProfile.cityName.ifBlank { "London" }.take(100),
+                "fromFaithSummary" to myProfile.faithHierarchyLabel().take(140),
+                "fromVerified" to (myProfile.idVerified || myProfile.phoneVerified),
                 "toDisplayName" to targetProfile.displayName.ifBlank { "Oryn Member" }.take(60),
+                "interactionType" to normalizedType,
                 "status" to "pending",
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -442,8 +625,11 @@ class OrynRepository(
             if (myProfile.photoUrl.isNotBlank()) payload["fromPhotoUrl"] = myProfile.photoUrl.take(500)
             if (targetProfile.photoUrl.isNotBlank()) payload["toPhotoUrl"] = targetProfile.photoUrl.take(500)
             if (note.isNotBlank()) payload["note"] = note.trim().take(300)
-            if (targetProfile.promptQuestion.isNotBlank()) {
-                payload["promptQuestion"] = targetProfile.promptQuestion.take(120)
+            if (promptQuestion.isNotBlank()) {
+                payload["promptQuestion"] = promptQuestion.trim().take(120)
+            }
+            if (targetPhotoCaption.isNotBlank()) {
+                payload["targetPhotoCaption"] = targetPhotoCaption.trim().take(160)
             }
 
             likeRef.set(payload).await()
@@ -529,7 +715,8 @@ class OrynRepository(
     suspend fun sendMessage(
         match: MatchThread,
         text: String,
-        messageType: String = "text"
+        messageType: String = "text",
+        audioDurationSeconds: Int = 0
     ): Result<Unit> {
         var currentPath = "matches/${match.id}/messages"
         return try {
@@ -544,13 +731,16 @@ class OrynRepository(
             val msgRef = matchRef.collection("messages").document()
             currentPath = msgRef.path
 
-            val msgPayload = mapOf(
+            val msgPayload = mutableMapOf<String, Any>(
                 "senderUid" to uid,
                 "participantUids" to match.participantUids,
                 "text" to cleanText,
                 "messageType" to messageType,
                 "createdAt" to FieldValue.serverTimestamp()
             )
+            if (audioDurationSeconds > 0) {
+                msgPayload["audioDurationSeconds"] = audioDurationSeconds.coerceIn(0, 600)
+            }
             val matchUpdate = mapOf(
                 "lastMessage" to cleanText.take(500),
                 "lastSenderUid" to uid,
@@ -567,6 +757,99 @@ class OrynRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, currentPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMatchGameState(
+        match: MatchThread,
+        gameType: String,
+        gameStatus: String
+    ): Result<Unit> {
+        val currentPath = "matches/${match.id}"
+        return try {
+            val uid = requireUserId()
+            require(uid in match.participantUids) { "Not a participant of this match." }
+            db.collection("matches").document(match.id)
+                .update(
+                    mapOf(
+                        "activeGameType" to gameType.trim().take(32),
+                        "activeGameStatus" to gameStatus.trim().take(32),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, currentPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun closeMatchWithKindness(
+        match: MatchThread,
+        reasonText: String
+    ): Result<Unit> {
+        var currentPath = "matches/${match.id}"
+        return try {
+            val uid = requireUserId()
+            require(uid in match.participantUids) { "Not a participant of this match." }
+            val cleanReason = reasonText.trim().ifBlank { "Wishing you sincerity and peace ahead." }.take(1000)
+
+            val matchRef = db.collection("matches").document(match.id)
+            val msgRef = matchRef.collection("messages").document()
+            currentPath = msgRef.path
+
+            val closureMsg = mapOf(
+                "senderUid" to uid,
+                "participantUids" to match.participantUids,
+                "text" to cleanReason,
+                "messageType" to "kind_closure",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            val matchUpdate = mapOf(
+                "closedWithKindness" to true,
+                "closureReason" to cleanReason.take(300),
+                "lastMessage" to "Closed with kindness",
+                "lastSenderUid" to uid,
+                "lastMessageAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = db.batch()
+            batch.set(msgRef, closureMsg)
+            batch.update(matchRef, matchUpdate)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, currentPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMyAccountAndProfile(): Result<Unit> {
+        var currentPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            currentPath = userRef.path
+            if (userRef.get().await().exists()) {
+                userRef.delete().await()
+            }
+            val profileRef = db.collection("profiles").document(uid)
+            currentPath = profileRef.path
+            if (profileRef.get().await().exists()) {
+                profileRef.delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, currentPath)
             Result.failure(e)
         }
     }

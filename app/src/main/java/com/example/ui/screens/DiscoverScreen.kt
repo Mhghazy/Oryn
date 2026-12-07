@@ -136,10 +136,12 @@ fun DiscoverScreen(
     onOpenMatchChat: (String) -> Unit = {}
 ) {
     val state by viewModel.discoverBundleState.collectAsStateWithLifecycle()
+    val discoverHistory by viewModel.discoverHistory.collectAsStateWithLifecycle()
+    val isSyncingFakePool by viewModel.isSyncingFakePool.collectAsStateWithLifecycle()
     var replyContext by remember { mutableStateOf<NoteReplyContext?>(null) }
     var noteDraft by remember { mutableStateOf("") }
     var showAllMatchesList by remember {
-        mutableStateOf(BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)
+        mutableStateOf(!viewModel.isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE))
     }
     var selectedCandidateId by remember { mutableStateOf<String?>(null) }
     var quickListPhotoViewerProfile by remember { mutableStateOf<DiscoveryProfile?>(null) }
@@ -168,18 +170,46 @@ fun DiscoverScreen(
                     color = OrynTerracotta
                 )
             }
-            IconButton(
-                onClick = onOpenPreferences,
-                modifier = Modifier
-                    .testTag("discover_preferences_button")
-                    .background(OrynLinen, RoundedCornerShape(16.dp))
-                    .border(1.dp, OrynOutline, RoundedCornerShape(16.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Tune,
-                    contentDescription = "Discovery and Privacy Halo filters",
-                    tint = OrynEspresso
-                )
+                if (discoverHistory.isNotEmpty() && state is UiState.Success) {
+                    val activeBundle = (state as UiState.Success<DiscoverFeedBundle>).data
+                    IconButton(
+                        onClick = {
+                            viewModel.returnToLastProfile(activeBundle.account.passedUids) { restoredId ->
+                                selectedCandidateId = restoredId
+                                showAllMatchesList = false
+                            }
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("discover_header_back_last_profile_button")
+                            .background(OrynLinen, RoundedCornerShape(16.dp))
+                            .border(1.dp, OrynOutline, RoundedCornerShape(16.dp))
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Return to last profile",
+                            tint = OrynEspresso
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onOpenPreferences,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("discover_preferences_button")
+                        .background(OrynLinen, RoundedCornerShape(16.dp))
+                        .border(1.dp, OrynOutline, RoundedCornerShape(16.dp))
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = "Discovery and Privacy Halo filters",
+                        tint = OrynEspresso
+                    )
+                }
             }
         }
 
@@ -222,7 +252,7 @@ fun DiscoverScreen(
             is UiState.Success -> {
                 val bundle: DiscoverFeedBundle = current.data
                 val isDebugVirtualBarVisible =
-                    BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+                    !viewModel.isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)
                 val candidate = remember(bundle.candidates, selectedCandidateId) {
                     bundle.candidates.firstOrNull { it.userId == selectedCandidateId }
                         ?: bundle.candidates.firstOrNull()
@@ -234,6 +264,7 @@ fun DiscoverScreen(
                     bundle = bundle,
                     showAllMatchesList = showAllMatchesList,
                     showDebugControls = isDebugVirtualBarVisible,
+                    isSyncingFakePool = isSyncingFakePool,
                     onToggleViewMode = { allMode ->
                         showAllMatchesList = allMode
                         if (allMode) selectedCandidateId = null
@@ -248,6 +279,9 @@ fun DiscoverScreen(
                     },
                     onToggleWorldwide = { enabled ->
                         viewModel.setWorldwideDiscoveryOverride(enabled)
+                    },
+                    onSyncFakePoolToFirestore = {
+                        viewModel.syncFakePoolToFirestoreNow()
                     }
                 )
 
@@ -284,6 +318,22 @@ fun DiscoverScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(18.dp))
+                                if (discoverHistory.isNotEmpty()) {
+                                    OrynOutlinedButton(
+                                        text = "Return to Last Profile",
+                                        leadingIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                                        onClick = {
+                                            viewModel.returnToLastProfile(bundle.account.passedUids) { restoredId ->
+                                                selectedCandidateId = restoredId
+                                                showAllMatchesList = false
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("discover_empty_back_last_profile_button")
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                }
                                 OrynPrimaryButton(
                                     text = "Adjust Discovery & Geographic Reach",
                                     onClick = onOpenPreferences,
@@ -524,6 +574,7 @@ fun DiscoverScreen(
                                     leadingIcon = Icons.Filled.Close,
                                     onClick = {
                                         if (isPreviewingOtherVirtual || connectedMatchId != null) {
+                                            viewModel.recordDiscoverHistory(candidate.userId)
                                             val curIdx = bundle.candidates.indexOfFirst { it.userId == candidate.userId }
                                             val nextIdx = if (curIdx >= 0 && curIdx + 1 < bundle.candidates.size) curIdx + 1 else 0
                                             selectedCandidateId = bundle.candidates.getOrNull(nextIdx)?.userId

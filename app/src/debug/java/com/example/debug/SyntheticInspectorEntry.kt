@@ -160,20 +160,19 @@ object SyntheticInspectorEntry {
                 liveRecords = emptyList()
                 return@LaunchedEffect
             }
-            liveStatusNote = "Querying staging Firestore /profiles where isSynthetic == true..."
+            liveStatusNote = "Querying Firestore /profiles where discoverable == true (synthetic filter)..."
             try {
                 val db = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
                 val snap = db.collection("profiles")
-                    .whereEqualTo("isSynthetic", true)
-                    .limit(120)
+                    .whereEqualTo("discoverable", true)
                     .get()
                     .await()
                 val parsed = snap.documents.mapNotNull { SyntheticScenarioSuite.fromSnapshot(it) }
                 liveRecords = parsed
                 liveStatusNote = if (parsed.isEmpty()) {
-                    "0 synthetic profiles found in staging Firestore (seed via TanStack Start studio)."
+                    "0 synthetic profiles found in Firestore yet."
                 } else {
-                    "Loaded ${parsed.size} synthetic profile(s) from staging Firestore."
+                    "Loaded ${parsed.size} synthetic profile(s) from Firebase Firestore."
                 }
             } catch (e: Exception) {
                 liveStatusNote = "Firestore query failed: ${e.message ?: "unavailable"}"

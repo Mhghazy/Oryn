@@ -8,13 +8,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -28,6 +32,8 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +43,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,12 +55,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,6 +79,7 @@ import com.example.data.MapboxLocationRepository
 import com.example.data.OrynRepository
 import com.example.data.PhoneVerificationHelper
 import com.example.data.authStateFlow
+import com.example.data.signOutFromOryn
 import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.SignUpDraft
@@ -226,9 +238,15 @@ fun OrynAppRoot(auth: FirebaseAuth = Firebase.auth) {
                 ?: "member"
             "local_session_${keySeed.lowercase().hashCode().toUInt()}"
         }
-        val resolvedEmail = user?.email.orEmpty().ifBlank { activeEmailSessionDraft?.email.orEmpty() }
-        val resolvedName = user?.displayName.orEmpty().ifBlank { activeEmailSessionDraft?.displayName.orEmpty() }
-        val resolvedPhone = user?.phoneNumber.orEmpty().ifBlank { activeEmailSessionDraft?.phoneNumber.orEmpty() }
+        val resolvedEmail = user?.email.orEmpty()
+            .ifBlank { activeEmailSessionDraft?.email.orEmpty() }
+            .ifBlank { pendingSignUpDraft?.email.orEmpty() }
+        val resolvedName = user?.displayName.orEmpty()
+            .ifBlank { activeEmailSessionDraft?.displayName.orEmpty() }
+            .ifBlank { pendingSignUpDraft?.displayName.orEmpty() }
+        val resolvedPhone = user?.phoneNumber.orEmpty()
+            .ifBlank { activeEmailSessionDraft?.phoneNumber.orEmpty() }
+            .ifBlank { pendingSignUpDraft?.phoneNumber.orEmpty() }
         val resolvedDraft = if (isLocalSession) activeEmailSessionDraft else pendingSignUpDraft
 
         key(resolvedUid, isLocalSession, resolvedPersona) {
@@ -290,28 +308,96 @@ private fun AuthenticatedOrynShell(
 
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val myProfileState by viewModel.myProfileState.collectAsStateWithLifecycle()
+    val isInitializingAccount by viewModel.isInitializingAccount.collectAsStateWithLifecycle()
+    val accountInitError by viewModel.accountInitError.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
     val bannerActionMatchId by viewModel.bannerActionMatchId.collectAsStateWithLifecycle()
     val activeMatchId by viewModel.activeMatchId.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val loadedAccount = (accountState as? UiState.Success)?.data
+    val loadedProfile = (myProfileState as? UiState.Success)?.data
+    val syncError = (accountState as? UiState.Error)?.message
+        ?: (myProfileState as? UiState.Error)?.message
+        ?: accountInitError?.takeIf { loadedAccount == null || loadedProfile == null }
 
     when {
-        accountState is UiState.Loading || myProfileState is UiState.Loading -> {
+        accountState is UiState.Loading ||
+            myProfileState is UiState.Loading ||
+            (isInitializingAccount && (loadedAccount == null || loadedProfile == null)) -> {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(OrynCream),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = OrynEspresso)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = OrynEspresso)
+                    Text(
+                        text = if (isLocalSession) "Preparing sanctuary..." else "Syncing with Cloud Firestore...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = OrynUmber
+                    )
+                }
+            }
+        }
+
+        syncError != null -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OrynCream)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = 420.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Cloud Sync Interrupted",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = OrynEspresso
+                    )
+                    Text(
+                        text = syncError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = OrynUmber,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = { viewModel.retrySync() },
+                        colors = ButtonDefaults.buttonColors(containerColor = OrynEspresso, contentColor = OrynCream),
+                        modifier = Modifier.fillMaxWidth().testTag("retry_cloud_sync_button")
+                    ) {
+                        Text("Retry Cloud Sync")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (isLocalSession) onSignOutLocal()
+                            else signOutFromOryn(credentialManager, scope)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("error_sign_out_button")
+                    ) {
+                        Text("Sign Out", color = OrynEspresso)
+                    }
+                }
             }
         }
 
         else -> {
-            val account = (accountState as? UiState.Success)?.data
+            val account = loadedAccount
                 ?: UserAccount(userId = viewModel.currentUserId, email = userEmail)
-            val profile = (myProfileState as? UiState.Success)?.data
+            val profile = loadedProfile
                 ?: DiscoveryProfile(userId = viewModel.currentUserId, displayName = initialDisplayName)
 
             if (!account.onboardingComplete) {

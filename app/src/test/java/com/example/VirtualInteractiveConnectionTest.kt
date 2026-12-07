@@ -161,4 +161,29 @@ class VirtualInteractiveConnectionTest {
             .data.first { it.id == matchId }
         assertTrue(updatedMatch.closedWithKindness)
     }
+
+    @Test
+    fun `returning to last profile in discover restores passed candidate and updates history`() = runTest {
+        val vm = createLocalMayaViewModel()
+        val initialBundle = (vm.discoverBundleState.first { it is UiState.Success } as UiState.Success).data
+        val firstCandidate = initialBundle.candidates.first()
+
+        vm.passCandidate(firstCandidate.userId, initialBundle.account.passedUids)
+        assertEquals(listOf(firstCandidate.userId), vm.discoverHistory.value)
+
+        val afterPassBundle = (vm.discoverBundleState.first {
+            it is UiState.Success && firstCandidate.userId !in it.data.candidates.map { c -> c.userId }
+        } as UiState.Success).data
+        assertFalse(afterPassBundle.candidates.any { it.userId == firstCandidate.userId })
+
+        var restoredId: String? = null
+        vm.returnToLastProfile(afterPassBundle.account.passedUids) { restoredId = it }
+        assertEquals(firstCandidate.userId, restoredId)
+        assertTrue(vm.discoverHistory.value.isEmpty())
+
+        val afterReturnBundle = (vm.discoverBundleState.first {
+            it is UiState.Success && firstCandidate.userId in it.data.candidates.map { c -> c.userId }
+        } as UiState.Success).data
+        assertTrue(afterReturnBundle.candidates.any { it.userId == firstCandidate.userId })
+    }
 }

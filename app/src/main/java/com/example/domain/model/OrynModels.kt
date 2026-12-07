@@ -44,16 +44,20 @@ data class IdVerificationTelemetry(
     val vaultHash: String = "e3b0c44298fc1c149afbf4c8996fb924"
 )
 
+@Keep
+@IgnoreExtraProperties
 data class PhotoStorySlot(
-    val slotIndex: Int,
+    val slotIndex: Int = 0,
     val url: String = "",
     val caption: String = ""
 )
 
+@Keep
+@IgnoreExtraProperties
 data class ProfilePromptItem(
-    val promptId: String,
-    val question: String,
-    val answer: String
+    val promptId: String = "",
+    val question: String = "",
+    val answer: String = ""
 )
 
 @Keep
@@ -112,33 +116,84 @@ data class UserAccount(
     val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(): Map<String, Any> {
-        val map = mutableMapOf<String, Any>(
+        val clampedMinAge = minAge.coerceIn(18L, 99L)
+        val clampedMaxAge = maxAge.coerceIn(clampedMinAge, 99L)
+        val normalizedChannel = when (phoneChannel.trim().lowercase()) {
+            "whatsapp" -> "whatsapp"
+            "voice" -> "voice"
+            else -> "sms"
+        }
+        val normalizedPrecision = when (locationPrecision.trim().lowercase()) {
+            "city" -> "city"
+            "regional", "commute" -> "regional"
+            else -> "neighborhood"
+        }
+        val normalizedReach = when (reachMode.trim().lowercase()) {
+            "regional" -> "regional"
+            "worldwide" -> "worldwide"
+            else -> "local"
+        }
+        val normalizedPriority = when (priorityOrder.trim().lowercase()) {
+            "global_first" -> "global_first"
+            else -> "local_first"
+        }
+        return mutableMapOf<String, Any>(
             "userId" to userId,
+            "email" to email.trim().take(200),
+            "phoneNumber" to phoneNumber.trim().take(32),
             "phoneVerified" to phoneVerified,
-            "phoneChannel" to phoneChannel.ifBlank { "sms" },
-            "minAge" to minAge.coerceIn(18L, 99L),
-            "maxAge" to maxAge.coerceIn(minAge.coerceIn(18L, 99L), 99L),
+            "phoneChannel" to normalizedChannel,
+            "idVerified" to idVerified,
+            "verifiedDocType" to verifiedDocType.trim().take(40),
+            "passkeyEnabled" to passkeyEnabled,
+            "countryIso3" to countryIso3.trim().ifBlank { "GBR" }.take(8),
+            "countryName" to countryName.trim().ifBlank { "United Kingdom" }.take(80),
+            "dialCode" to dialCode.trim().ifBlank { "+44" }.take(12),
+            "minAge" to clampedMinAge,
+            "maxAge" to clampedMaxAge,
             "maxDistanceKm" to maxDistanceKm.coerceIn(5L, 500L),
-            "locationPrecision" to when (locationPrecision) {
-                "city" -> "city"
-                "regional", "commute" -> "regional"
-                else -> "neighborhood"
-            },
-            "reachMode" to reachMode.ifBlank { "local" },
+            "distanceMiles" to distanceMiles.coerceIn(3, 315),
+            "locationPrecision" to normalizedPrecision,
+            "reachMode" to normalizedReach,
+            "priorityOrder" to normalizedPriority,
+            "spiritualReach" to spiritualReach,
+            "targetCountries" to targetCountries.map { it.trim().take(8) }.filter { it.isNotEmpty() }.distinct().take(25),
+            "targetSubregions" to targetSubregions.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(25),
+            "acceptedTraditions" to acceptedTraditions.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(15),
+            "acceptedBranches" to acceptedBranches.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(20),
+            "openToAllTraditions" to openToAllTraditions,
+            "verifiedMembersOnly" to verifiedMembersOnly,
+            "readReceiptsEnabled" to readReceiptsEnabled,
+            "quietHoursEnabled" to quietHoursEnabled,
             "discreetMode" to discreetMode,
+            "sanctuaryBreak" to sanctuaryBreak,
+            "nonNegotiableBoundaries" to nonNegotiableBoundaries,
+            "presenceStatusEnabled" to presenceStatusEnabled,
+            "dailyDigestEnabled" to dailyDigestEnabled,
+            "digestTimeLabel" to digestTimeLabel.trim().ifBlank { "9:00 AM" }.take(32),
+            "dialogueNotificationsEnabled" to dialogueNotificationsEnabled,
+            "quietHoursStart" to quietHoursStart.trim().ifBlank { "10:00 PM" }.take(32),
+            "quietHoursEnd" to quietHoursEnd.trim().ifBlank { "8:00 AM" }.take(32),
+            "appLanguage" to appLanguage.trim().ifBlank { "English (UK)" }.take(60),
+            "currencyCode" to currencyCode.trim().ifBlank { "GBP (£)" }.take(32),
+            "dateCalendarFormat" to dateCalendarFormat.trim().ifBlank { "DD/MM/YYYY • Gregorian & Hijri rhythm notes" }.take(100),
+            "masterKeyUpdatedLabel" to masterKeyUpdatedLabel.trim().take(80),
             "latitude" to latitude.coerceIn(-90.0, 90.0),
             "longitude" to longitude.coerceIn(-180.0, 180.0),
-            "cityName" to cityName.take(100),
+            "cityName" to cityName.trim().ifBlank { "London" }.take(100),
+            "neighborhoodName" to neighborhoodName.trim().take(100),
+            "covenantAccepted" to covenantAccepted,
             "onboardingComplete" to onboardingComplete,
-            "passedUids" to passedUids.take(100),
-            "blockedUids" to blockedUids.take(100),
+            "passedUids" to passedUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeLast(100),
+            "blockedUids" to blockedUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeLast(100),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        if (email.isNotBlank()) map["email"] = email.take(200)
-        if (phoneNumber.isNotBlank()) map["phoneNumber"] = phoneNumber.take(32)
-        if (neighborhoodName.isNotBlank()) map["neighborhoodName"] = neighborhoodName.take(100)
-        return map
+    }
+
+    fun toUpdateMap(): Map<String, Any> = toCreateMap().toMutableMap().apply {
+        remove("userId")
+        remove("createdAt")
     }
 }
 
@@ -230,39 +285,68 @@ data class DiscoveryProfile(
     }
 
     fun toCreateMap(): Map<String, Any> {
-        val resolvedInterestedIn = interestedIn.ifEmpty { defaultInterestedInForGender(gender) }
-        val map = mutableMapOf<String, Any>(
+        val resolvedGender = when (gender.trim().lowercase()) {
+            "man" -> "Man"
+            else -> "Woman"
+        }
+        val resolvedInterestedIn = interestedIn.ifEmpty { defaultInterestedInForGender(resolvedGender) }.take(4)
+        val normalizedGallery = galleryPhotos
+            .filter { it.url.isNotBlank() }
+            .take(6)
+            .map { slot ->
+                mapOf(
+                    "slotIndex" to slot.slotIndex.coerceIn(0, 5),
+                    "url" to slot.url.trim().take(500),
+                    "caption" to slot.caption.trim().take(160)
+                )
+            }
+        return mutableMapOf<String, Any>(
             "userId" to userId,
-            "displayName" to displayName.ifBlank { "Oryn Member" }.take(60),
+            "displayName" to displayName.trim().ifBlank { "Oryn Member" }.take(60),
             "age" to age.coerceIn(18L, 99L),
-            "gender" to when (gender.trim().lowercase()) {
-                "man" -> "Man"
-                "woman" -> "Woman"
-                else -> "Woman"
-            },
-            "interestedIn" to resolvedInterestedIn.take(4),
-            "faith" to faith.ifBlank { "Spiritual" }.take(60),
-            "cityName" to cityName.ifBlank { "London" }.take(100),
+            "dateOfBirthIso" to dateOfBirthIso.trim().take(20),
+            "gender" to resolvedGender,
+            "interestedIn" to resolvedInterestedIn,
+            "maritalStatus" to maritalStatus.trim().take(60),
+            "bio" to bio.trim().take(500),
+            "faith" to faith.trim().ifBlank { "Spiritual" }.take(60),
+            "faithBranch" to faithBranch.trim().take(60),
+            "schoolOfThought" to schoolOfThought.trim().take(60),
+            "practiceLevel" to practiceLevel.trim().take(60),
+            "dietaryLiving" to dietaryLiving.trim().take(80),
+            "reflectionHabit" to reflectionHabit.trim().take(100),
+            "customFaithWriteIn" to customFaithWriteIn.trim().take(80),
+            "heightCm" to heightCm.coerceIn(135, 220),
+            "fitnessRhythm" to fitnessRhythm.trim().take(80),
+            "heritage" to heritage.trim().take(100),
+            "primaryNationality" to primaryNationality.trim().take(8),
+            "dualNationality" to dualNationality.trim().take(8),
+            "hometown" to hometown.trim().take(100),
+            "occupation" to occupation.trim().take(80),
+            "companyOrStudio" to companyOrStudio.trim().take(80),
+            "education" to education.trim().take(80),
+            "almaMater" to almaMater.trim().take(80),
+            "cityName" to cityName.trim().ifBlank { "London" }.take(100),
+            "neighborhoodName" to neighborhoodName.trim().take(100),
             "latitude" to latitude.coerceIn(-90.0, 90.0),
             "longitude" to longitude.coerceIn(-180.0, 180.0),
+            "lifestyleTags" to lifestyleTags.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(12),
+            "promptQuestion" to promptQuestion.trim().take(120),
+            "promptAnswer" to promptAnswer.trim().take(400),
+            "secondaryPromptQuestion" to secondaryPromptQuestion.trim().take(120),
+            "secondaryPromptAnswer" to secondaryPromptAnswer.trim().take(400),
+            "voiceIntroLabel" to voiceIntroLabel.trim().take(100),
+            "voiceIntroSeconds" to voiceIntroSeconds.coerceIn(0, 180),
+            "photoUrl" to photoUrl.trim().take(500),
+            "galleryPhotos" to normalizedGallery,
             "phoneVerified" to phoneVerified,
             "photoVerified" to (photoVerified || idVerified),
+            "idVerified" to idVerified,
             "discoverable" to discoverable,
-            "lifestyleTags" to lifestyleTags.take(12),
+            "compatibilityHighlights" to compatibilityHighlights.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(6),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        if (maritalStatus.isNotBlank()) map["maritalStatus"] = maritalStatus.take(60)
-        if (bio.isNotBlank()) map["bio"] = bio.take(500)
-        if (practiceLevel.isNotBlank()) map["practiceLevel"] = practiceLevel.take(60)
-        if (heritage.isNotBlank()) map["heritage"] = heritage.take(100)
-        if (occupation.isNotBlank()) map["occupation"] = occupation.take(80)
-        if (education.isNotBlank()) map["education"] = education.take(80)
-        if (neighborhoodName.isNotBlank()) map["neighborhoodName"] = neighborhoodName.take(100)
-        if (promptQuestion.isNotBlank()) map["promptQuestion"] = promptQuestion.take(120)
-        if (promptAnswer.isNotBlank()) map["promptAnswer"] = promptAnswer.take(400)
-        if (photoUrl.isNotBlank()) map["photoUrl"] = photoUrl.take(500)
-        return map
     }
 
     fun toUpdateMap(): Map<String, Any> = toCreateMap().toMutableMap().apply {

@@ -367,14 +367,33 @@ fun ProfileSettingsScreen(
         // Security, Recovery & Sign Out
         OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = OrynTerracotta, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Session: ${account.email.ifBlank { account.phoneNumber.ifBlank { "Active Sanctuary" } }}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OrynUmber
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = OrynTerracotta, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Session: ${account.email.ifBlank { account.phoneNumber.ifBlank { "Active Sanctuary" } }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OrynUmber
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isLocalSession) OrynAmberSoft else OrynLinen,
+                        border = BorderStroke(1.dp, OrynOutline),
+                        modifier = Modifier.testTag("profile_sync_status_badge")
+                    ) {
+                        Text(
+                            text = if (isLocalSession) "Local Mode" else "Cloud Synced",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isLocalSession) OrynAmber else OrynEspresso,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
                 OrynOutlinedButton(
                     text = "App Settings & Preferences",

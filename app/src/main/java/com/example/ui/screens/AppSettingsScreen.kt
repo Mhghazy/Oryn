@@ -786,9 +786,10 @@ fun AppSettingsScreen(
             SettingsDeleteAccountDialog(
                 onDismiss = { activeDialog = ActiveSettingsDialog.NONE },
                 onConfirmDelete = {
-                    viewModel.showBanner("Account closure confirmed.")
-                    if (isLocalSession) onSignOutLocal()
-                    else signOutFromOryn(credentialManager, scope)
+                    viewModel.deleteAccountAndSignOut {
+                        if (isLocalSession) onSignOutLocal()
+                        else signOutFromOryn(credentialManager, scope)
+                    }
                 }
             )
         }

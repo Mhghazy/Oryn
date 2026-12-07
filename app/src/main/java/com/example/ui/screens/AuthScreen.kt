@@ -700,7 +700,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Identity Verified",
+                            text = "Continue with Google • Cloud Sync",
                             style = MaterialTheme.typography.labelLarge,
                             color = OrynInk
                         )

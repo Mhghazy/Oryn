@@ -91,8 +91,10 @@ fun OnboardingFlowScreen(
     var currentStep by remember { mutableIntStateOf(1) }
     var stepValidationError by remember { mutableStateOf<String?>(null) }
 
+    val hydrationKey = "${existingAccount.userId}_${existingProfile.userId}"
+
     // Step 3: Visual Story Photos (cover + 6 slots)
-    var photoSlots by remember {
+    var photoSlots by remember(hydrationKey) {
         val initial = existingProfile.galleryPhotos
         val merged = (0..5).map { idx ->
             initial.getOrNull(idx) ?: if (idx == 0 && existingProfile.photoUrl.isNotBlank()) {
@@ -106,10 +108,10 @@ fun OnboardingFlowScreen(
     var pendingPhotoSlotIndex by remember { mutableIntStateOf(0) }
 
     // Step 4: Community Covenant
-    var covenantAccepted by remember { mutableStateOf(existingAccount.covenantAccepted) }
+    var covenantAccepted by remember(hydrationKey) { mutableStateOf(existingAccount.covenantAccepted) }
 
     // Step 5: 3-Tier Faith & Worldview
-    var faithSelection by remember {
+    var faithSelection by remember(hydrationKey) {
         mutableStateOf(
             FaithTierSelection(
                 tradition = existingProfile.faith.ifBlank { "Muslim" },
@@ -117,21 +119,22 @@ fun OnboardingFlowScreen(
                 schoolOfThought = existingProfile.schoolOfThought.ifBlank { "Hanafi" },
                 practiceCadence = existingProfile.practiceLevel.ifBlank { "Practicing Regularly" },
                 dietaryLiving = existingProfile.dietaryLiving.ifBlank { "Halal / Conscious Dining" },
-                reflectionHabit = existingProfile.reflectionHabit.ifBlank { "Daily prayers & quiet stillness" }
+                reflectionHabit = existingProfile.reflectionHabit.ifBlank { "Daily prayers & quiet stillness" },
+                customTraditionWriteIn = existingProfile.customFaithWriteIn
             )
         )
     }
 
     // Step 6: About You
-    var displayName by remember {
+    var displayName by remember(hydrationKey) {
         mutableStateOf(
             existingProfile.displayName.ifBlank {
                 if (existingProfile.gender.equals("Man", ignoreCase = true)) "Omar" else "Maya"
             }
         )
     }
-    var ageText by remember { mutableStateOf(existingProfile.age.toString()) }
-    var gender by remember {
+    var ageText by remember(hydrationKey) { mutableStateOf(existingProfile.age.toString()) }
+    var gender by remember(hydrationKey) {
         val raw = existingProfile.gender.trim()
         mutableStateOf(
             when {
@@ -140,7 +143,7 @@ fun OnboardingFlowScreen(
             }
         )
     }
-    var lifeChapter by remember {
+    var lifeChapter by remember(hydrationKey) {
         val normalized = when {
             existingProfile.maritalStatus.contains("Previously", ignoreCase = true) -> "Previously Partnered"
             existingProfile.maritalStatus.equals("Widowed", ignoreCase = true) -> "Widowed"
@@ -148,45 +151,45 @@ fun OnboardingFlowScreen(
         }
         mutableStateOf(normalized)
     }
-    var heightCm by remember { mutableIntStateOf(existingProfile.heightCm.coerceIn(140, 215)) }
-    var fitnessRhythm by remember { mutableStateOf(existingProfile.fitnessRhythm.ifBlank { "Active & Grounded" }) }
-    var primaryNationalityIso by remember { mutableStateOf(existingProfile.primaryNationality.ifBlank { "GBR" }) }
-    var heritage by remember { mutableStateOf(existingProfile.heritage.ifBlank { "British South Asian" }) }
-    var hometown by remember { mutableStateOf(existingProfile.hometown.ifBlank { "London, United Kingdom" }) }
-    var occupation by remember { mutableStateOf(existingProfile.occupation.ifBlank { "Architectural Designer" }) }
-    var companyOrStudio by remember { mutableStateOf(existingProfile.companyOrStudio.ifBlank { "Studio Foster" }) }
-    var education by remember { mutableStateOf(existingProfile.education.ifBlank { "Master's Degree" }) }
-    var almaMater by remember { mutableStateOf(existingProfile.almaMater.ifBlank { "UCL" }) }
-    var bio by remember {
+    var heightCm by remember(hydrationKey) { mutableIntStateOf(existingProfile.heightCm.coerceIn(140, 215)) }
+    var fitnessRhythm by remember(hydrationKey) { mutableStateOf(existingProfile.fitnessRhythm.ifBlank { "Active & Grounded" }) }
+    var primaryNationalityIso by remember(hydrationKey) { mutableStateOf(existingProfile.primaryNationality.ifBlank { "GBR" }) }
+    var heritage by remember(hydrationKey) { mutableStateOf(existingProfile.heritage.ifBlank { "British South Asian" }) }
+    var hometown by remember(hydrationKey) { mutableStateOf(existingProfile.hometown.ifBlank { "London, United Kingdom" }) }
+    var occupation by remember(hydrationKey) { mutableStateOf(existingProfile.occupation.ifBlank { "Architectural Designer" }) }
+    var companyOrStudio by remember(hydrationKey) { mutableStateOf(existingProfile.companyOrStudio.ifBlank { "Studio Foster" }) }
+    var education by remember(hydrationKey) { mutableStateOf(existingProfile.education.ifBlank { "Master's Degree" }) }
+    var almaMater by remember(hydrationKey) { mutableStateOf(existingProfile.almaMater.ifBlank { "UCL" }) }
+    var bio by remember(hydrationKey) {
         mutableStateOf(existingProfile.bio.ifBlank { "Designing calm urban spaces, unhurried Sunday espresso rituals, and meaningful life beginnings." })
     }
-    var promptQuestion by remember {
+    var promptQuestion by remember(hydrationKey) {
         mutableStateOf(existingProfile.promptQuestion.ifBlank { "My non-negotiable on values and intentional life..." })
     }
-    var promptAnswer by remember {
+    var promptAnswer by remember(hydrationKey) {
         mutableStateOf(existingProfile.promptAnswer.ifBlank { "Sincerity under pressure, curiosity, and unhurried presence." })
     }
-    var selectedTags by remember {
+    var selectedTags by remember(hydrationKey) {
         mutableStateOf(existingProfile.lifestyleTags.ifEmpty { listOf("Quiet Mornings", "Architecture", "Tea Rituals") })
     }
 
     // Step 7: Where Are You Rooted
-    var latitude by remember { mutableStateOf(existingAccount.latitude) }
-    var longitude by remember { mutableStateOf(existingAccount.longitude) }
-    var cityName by remember { mutableStateOf(existingAccount.cityName.ifBlank { "London" }) }
-    var neighborhoodName by remember { mutableStateOf(existingAccount.neighborhoodName.ifBlank { "Marylebone" }) }
-    var maxDistanceKm by remember { mutableLongStateOf(existingAccount.maxDistanceKm) }
-    var locationPrecision by remember { mutableStateOf(existingAccount.locationPrecision) }
-    var reachMode by remember { mutableStateOf(existingAccount.reachMode) }
-    var priorityOrder by remember { mutableStateOf(existingAccount.priorityOrder) }
-    var selectedCountries by remember { mutableStateOf(existingAccount.targetCountries) }
-    var selectedSubregions by remember { mutableStateOf(existingAccount.targetSubregions) }
+    var latitude by remember(hydrationKey) { mutableStateOf(existingAccount.latitude) }
+    var longitude by remember(hydrationKey) { mutableStateOf(existingAccount.longitude) }
+    var cityName by remember(hydrationKey) { mutableStateOf(existingAccount.cityName.ifBlank { "London" }) }
+    var neighborhoodName by remember(hydrationKey) { mutableStateOf(existingAccount.neighborhoodName.ifBlank { "Marylebone" }) }
+    var maxDistanceKm by remember(hydrationKey) { mutableLongStateOf(existingAccount.maxDistanceKm) }
+    var locationPrecision by remember(hydrationKey) { mutableStateOf(existingAccount.locationPrecision) }
+    var reachMode by remember(hydrationKey) { mutableStateOf(existingAccount.reachMode) }
+    var priorityOrder by remember(hydrationKey) { mutableStateOf(existingAccount.priorityOrder) }
+    var selectedCountries by remember(hydrationKey) { mutableStateOf(existingAccount.targetCountries) }
+    var selectedSubregions by remember(hydrationKey) { mutableStateOf(existingAccount.targetSubregions) }
 
-    var minPrefAge by remember { mutableFloatStateOf(existingAccount.minAge.toFloat()) }
-    var maxPrefAge by remember { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
-    var openToAllTraditions by remember { mutableStateOf(existingAccount.openToAllTraditions) }
-    var acceptedTraditions by remember { mutableStateOf(existingAccount.acceptedTraditions) }
-    var verifiedOnly by remember { mutableStateOf(existingAccount.verifiedMembersOnly) }
+    var minPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.minAge.toFloat()) }
+    var maxPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
+    var openToAllTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.openToAllTraditions) }
+    var acceptedTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.acceptedTraditions) }
+    var verifiedOnly by remember(hydrationKey) { mutableStateOf(existingAccount.verifiedMembersOnly) }
 
     val defaultPortraitUrl = remember(gender) {
         if (gender.equals("Man", ignoreCase = true)) {
