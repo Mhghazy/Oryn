@@ -32,9 +32,12 @@ class FakePoolSeedValidationTest {
             "userId", "displayName", "age", "gender", "interestedIn", "maritalStatus", "bio",
             "faith", "faithBranch", "schoolOfThought", "practiceLevel", "dietaryLiving",
             "heritage", "occupation", "education",
-            "cityName", "neighborhoodName", "latitude", "longitude",
+            "cityName", "neighborhoodName", "latitude", "longitude", "geohash",
+            "locationPrecision", "mapDiscoveryEnabled",
             "lifestyleTags", "promptQuestion", "promptAnswer", "photoUrl", "galleryPhotos",
             "phoneVerified", "photoVerified", "idVerified", "discoverable",
+            "datingIntentions", "childrenStatus", "familyPlans",
+            "drugs", "smoking", "marijuana", "drinking", "politics", "datingPreferences",
             "isSynthetic", "seedBatchId", "syntheticScenario",
             "preferredAgeMin", "preferredAgeMax", "preferredMaxDistanceKm",
             "createdByUid", "createdAt", "updatedAt"
@@ -84,9 +87,30 @@ class FakePoolSeedValidationTest {
             assertTrue(map["discoverable"] as Boolean)
             assertTrue(map["isSynthetic"] as Boolean)
             assertEquals(uid, map["createdByUid"])
+            assertTrue((map["geohash"] as String).length in 4..8)
+            assertEquals("neighborhood", map["locationPrecision"])
+            assertTrue(map["mapDiscoveryEnabled"] as Boolean)
             assertTrue((map["preferredAgeMin"] as Int) in 18..99)
             assertTrue((map["preferredAgeMax"] as Int) in 18..99)
             assertTrue((map["preferredMaxDistanceKm"] as Int) in 5..500)
+            assertTrue((map["datingIntentions"] as String).isNotBlank())
+            assertTrue((map["childrenStatus"] as String).isNotBlank())
+            assertTrue((map["familyPlans"] as String).isNotBlank())
+            assertTrue((map["drugs"] as String) in listOf("No", "Sometimes", "Yes"))
+            assertTrue((map["smoking"] as String) in listOf("No", "Sometimes", "Yes"))
+            assertTrue((map["marijuana"] as String) in listOf("No", "Sometimes", "Yes"))
+            assertTrue((map["drinking"] as String) in listOf("No", "Sometimes", "Yes"))
+            assertTrue((map["politics"] as String).isNotBlank())
+            @Suppress("UNCHECKED_CAST")
+            val prefsMap = map["datingPreferences"] as Map<String, Any>
+            assertEquals(13, prefsMap.size)
+            assertTrue(rec.datingPreferences.configuredCount() > 0)
         }
+
+        // Verify the 100 generated random users have genuine variation across categories
+        assertTrue(syntheticRecords.map { it.profile.heightCm }.distinct().size >= 10)
+        assertTrue(syntheticRecords.map { it.profile.datingIntentions }.distinct().size >= 4)
+        assertTrue(syntheticRecords.map { it.profile.politics }.distinct().size >= 4)
+        assertTrue(syntheticRecords.all { it.datingPreferences.configuredCount() >= 3 })
     }
 }

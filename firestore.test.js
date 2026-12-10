@@ -40,7 +40,19 @@ function validFullUserAccount(uid, now) {
     targetSubregions: ["London & South East"],
     acceptedTraditions: ["Muslim", "Spiritual"],
     acceptedBranches: ["Sunni"],
+    acceptedSchools: ["Hanafi"],
+    rejectedTraditions: [],
+    rejectedBranches: [],
+    rejectedSchools: [],
+    requiredBeliefs: [],
+    requiredPractices: [],
+    acceptedMarriageIntentions: ["Life partner"],
+    requireSameReligion: false,
+    requireSameBranch: false,
+    requireSameSchool: false,
+    acceptUnknownReligiousDetails: true,
     openToAllTraditions: false,
+    scoringWeights: {},
     verifiedMembersOnly: true,
     readReceiptsEnabled: true,
     quietHoursEnabled: true,
@@ -63,8 +75,20 @@ function validFullUserAccount(uid, now) {
     neighborhoodName: "Marylebone",
     covenantAccepted: true,
     onboardingComplete: true,
+    mapDiscoveryEnabled: true,
+    mapThemeMode: "auto",
+    locationUpdatedAt: 1730000000000,
+    locationExpiresAt: 1730604800000,
+    datingPreferences: {
+      heightOpenToAll: true,
+      heightMinCm: 140,
+      heightMaxCm: 215,
+      heightDealbreaker: false,
+    },
+    favoriteVenues: [],
     passedUids: [],
     blockedUids: [],
+    reportedUids: [],
     createdAt: now,
     updatedAt: now,
   };
@@ -101,6 +125,10 @@ function validFullProfile(uid, displayName, now, discoverable = true) {
     neighborhoodName: "Marylebone",
     latitude: 51.5074,
     longitude: -0.1278,
+    geohash: "gcpvj",
+    locationPrecision: "neighborhood",
+    mapDiscoveryEnabled: true,
+    locationExpiresAt: 1730604800000,
     lifestyleTags: ["Tea Rituals", "Architecture", "Travel"],
     promptQuestion: "Together, we could...",
     promptAnswer: "Explore quiet bookshops and cook Sunday dinner from scratch.",
@@ -121,6 +149,33 @@ function validFullProfile(uid, displayName, now, discoverable = true) {
     idVerified: true,
     discoverable,
     compatibilityHighlights: ["Shared values cadence", "Aligned quiet mornings"],
+    datingIntentions: "Life partner",
+    childrenStatus: "Don't have children",
+    familyPlans: "Want children",
+    drugs: "No",
+    smoking: "No",
+    marijuana: "No",
+    drinking: "Sometimes",
+    politics: "Moderate",
+    datingPreferences: {
+      heightOpenToAll: false,
+      heightMinCm: 170,
+      heightMaxCm: 194,
+      heightDealbreaker: false,
+    },
+    religionId: "rel_islam",
+    branchId: "branch_islam_sunni",
+    schoolId: "school_islam_hanafi",
+    secondarySchoolIds: [],
+    beliefs: ["belief_monotheism", "belief_family_sacred"],
+    religiousPractices: ["practice_regular_prayer", "practice_halal_dining"],
+    religiousImportance: "Core Pillar",
+    marriageIntention: "Life partner",
+    familyExpectations: ["Shared partnership", "Faith-centered home"],
+    languagePreferences: ["English", "Arabic"],
+    cachedProfileEmbedding: [],
+    embeddingTextHash: "",
+    embeddingModelId: "oryn-multilingual-lexicon-v1",
     createdAt: now,
     updatedAt: now,
   };
@@ -184,8 +239,33 @@ test("UserAccount complete sync & PII isolation: full create, full update, multi
       digestTimeLabel: "8:30 AM",
       maxDistanceKm: 120,
       distanceMiles: 75,
+      mapDiscoveryEnabled: false,
+      mapThemeMode: "immersive",
+      locationUpdatedAt: 1730000500000,
+      locationExpiresAt: 1730605300000,
+      datingPreferences: {
+        heightOpenToAll: false,
+        heightMinCm: 165,
+        heightMaxCm: 190,
+        heightDealbreaker: true,
+        datingIntentions: { selectedValues: ["Life partner"], dealbreaker: true },
+        education: { selectedValues: ["Postgrad"], dealbreaker: false },
+      },
+      favoriteVenues: [
+        {
+          venueId: "curated_marylebone_roastery",
+          name: "Monocle Courtyard Cafe",
+          category: "cafe",
+          address: "18 Chiltern St, Marylebone",
+          cityName: "London",
+          latitude: 51.5196,
+          longitude: -0.1544,
+          rating: 4.8,
+        },
+      ],
       passedUids: [BOB_UID],
       blockedUids: [CHARLIE_UID],
+      reportedUids: [CHARLIE_UID],
       updatedAt: new Date(Date.now() - 1000),
     })
   );
@@ -240,6 +320,17 @@ test("DiscoveryProfile complete sync: full create/update, discoverable query, gh
       secondaryPromptAnswer: "Quiet museum walks and pour-over coffee.",
       idVerified: true,
       photoVerified: true,
+      geohash: "gcpvh",
+      locationPrecision: "city",
+      mapDiscoveryEnabled: true,
+      datingIntentions: "Long-term relationship",
+      drinking: "No",
+      datingPreferences: {
+        heightOpenToAll: true,
+        heightMinCm: 140,
+        heightMaxCm: 215,
+        heightDealbreaker: false,
+      },
       discoverable: false,
       updatedAt: new Date(Date.now() - 1000),
     })
@@ -357,6 +448,24 @@ test("Likes, MatchThreads, Chess Game & Kind Closure: full workflow and non-part
     })
   );
 
+  await assertSucceeds(
+    aliceDb.collection("matches").doc(matchId).collection("messages").doc("msg_date_plan").set({
+      senderUid: ALICE_UID,
+      participantUids: [ALICE_UID, BOB_UID],
+      text: "How about Saturday 4 PM tea at Monocle Courtyard?",
+      messageType: "date_plan",
+      datePlanVenueId: "curated_marylebone_roastery",
+      datePlanVenueName: "Monocle Courtyard Cafe",
+      datePlanVenueCategory: "cafe",
+      datePlanAddress: "18 Chiltern St, Marylebone",
+      datePlanLat: 51.5196,
+      datePlanLon: -0.1544,
+      datePlanTimeLabel: "Sat 4:00 PM",
+      datePlanStatus: "proposed",
+      createdAt: new Date(Date.now() - 800),
+    })
+  );
+
   // Chess game activation update succeeds
   await assertSucceeds(
     aliceDb.collection("matches").doc(matchId).update({
@@ -427,6 +536,9 @@ function validFakePoolProfile(synId, creatorUid, now, overrides = {}) {
     neighborhoodName: "Marylebone",
     latitude: 51.5214,
     longitude: -0.1512,
+    geohash: "gcpvj",
+    locationPrecision: "neighborhood",
+    mapDiscoveryEnabled: true,
     lifestyleTags: ["Architecture", "Quiet Mornings", "Tea Rituals", "Bookshops"],
     promptQuestion: "Together, we could...",
     promptAnswer: "Share quiet morning walks and thoughtful bookshop conversations.",
@@ -598,4 +710,116 @@ test("App pool profiles: batched creation of all 106 documents (6 demo_ + 100 sy
   if (snap.size !== 106) {
     throw new Error(`Expected 106 documents in profiles, found ${snap.size}`);
   }
+});
+
+test("Religious ontology & compatibility_scores: client writes denied, authenticated ontology read allowed", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertFails(unauthDb.collection("religious_ontology").get());
+  await assertSucceeds(aliceDb.collection("religious_ontology").get());
+  await assertFails(
+    aliceDb.collection("religious_ontology").doc("school_islam_hanafi").set({
+      id: "school_islam_hanafi",
+      category: "SCHOOL",
+      canonicalLabel: "Hanafi",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("compatibility_scores").doc(`${ALICE_UID}__${BOB_UID}`).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      scorePercent: 99,
+      scoringVersion: "oryn.hybrid.v3",
+    })
+  );
+});
+
+test("AI Matchmaker private memory & conversations: owner-only create/update/list/delete and isolation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 4000);
+
+  const aiProfilePayload = {
+    userId: ALICE_UID,
+    memoryConsentEnabled: true,
+    voiceAutoPlayEnabled: false,
+    preferredAgentLanguage: "auto",
+    personalityPreferences: ["Warm", "Intellectually curious"],
+    relationshipGoals: ["Serious relationship leading to marriage"],
+    lifestylePreferences: ["Balanced social life"],
+    religiousPreferences: ["Practicing Muslim, moderate on personal freedom"],
+    languagePreferences: ["Arabic", "English"],
+    preferredPartnerTraits: ["Respectful", "Kind"],
+    dealBreakers: ["Smoking"],
+    flexiblePreferences: ["City within 50km"],
+    conversationInsights: ["Values faith alongside respectful personal space."],
+    structuredTraits: {
+      religiosity: { preference: "moderately religious", importance: "high" },
+      open_mindedness: { preference: "respects personal freedom", importance: "high" },
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Unauthenticated and cross-user denied
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").set(aiProfilePayload));
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").set(aiProfilePayload));
+
+  // Owner create, list, update, delete succeed
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").set(aiProfilePayload));
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_profile").get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").update({
+      memoryConsentEnabled: false,
+      dealBreakers: ["Smoking", "Dishonesty"],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Ghost field & cross-user read fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").update({
+      adminOverride: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("ai_profile").get());
+
+  // Conversations subcollection
+  const aiMsgPayload = {
+    userId: ALICE_UID,
+    role: "assistant",
+    text: "Understood. You want someone grounded in faith who respects personal freedom.",
+    intent: "REFINE_PREFERENCES",
+    detectedLanguage: "en",
+    containsSensitiveInsight: false,
+    recommendedUids: ["demo_omar_30"],
+    recommendedExplanations: { demo_omar_30: "Shares balanced faith & respectful family values." },
+    pendingApprovalSummary: "Add: practicing yet moderate, serious commitment",
+    pendingApplied: false,
+    createdAt: now,
+  };
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_conversations").doc("turn_1").set(aiMsgPayload));
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_conversations").get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("ai_conversations").doc("turn_1").update({
+      pendingApplied: true,
+    })
+  );
+
+  // Cannot mutate message text after write or read as Bob
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("ai_conversations").doc("turn_1").update({
+      text: "Tampered text",
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("ai_conversations").doc("turn_1").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("ai_conversations").get());
+
+  // Owner reset/delete succeeds
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_conversations").doc("turn_1").delete());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").delete());
 });

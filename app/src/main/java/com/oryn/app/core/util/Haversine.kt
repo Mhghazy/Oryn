@@ -32,15 +32,54 @@ object Haversine {
     /**
      * Never exposes sub-kilometer precision pre-match to protect personal safety.
      */
-    fun approximateDistanceLabel(distanceKm: Double): String {
+    fun approximateDistanceLabel(distanceKm: Double, locationPrecision: String = "neighborhood"): String {
         val rounded = distanceKm.roundToInt().coerceAtLeast(1)
-        return when {
-            rounded <= 3 -> "Nearby (within 3 km)"
-            rounded < 10 -> "~$rounded km away"
-            else -> {
-                val bucket = ((rounded + 2) / 5) * 5
-                "~$bucket km away"
+        val normalizedPrecision = locationPrecision.trim().lowercase()
+        if (normalizedPrecision == "city") {
+            return when {
+                rounded <= 15 -> "Within your city"
+                rounded <= 50 -> "Within your area"
+                rounded <= 160 -> "A short trip away"
+                else -> "In another city"
             }
         }
+        if (normalizedPrecision == "regional") {
+            return when {
+                rounded <= 30 -> "Within your area"
+                rounded <= 120 -> "A short trip away"
+                else -> "In another city"
+            }
+        }
+        return when {
+            rounded <= 5 -> "Nearby (~3–5 km)"
+            rounded <= 20 -> "Within your area (~${((rounded + 2) / 5).coerceAtLeast(1) * 5} km)"
+            rounded <= 65 -> "A short trip away (~${((rounded + 4) / 10).coerceAtLeast(1) * 10} km)"
+            else -> "In another city (~${((rounded + 12) / 25).coerceAtLeast(1) * 25} km)"
+        }
+    }
+
+    fun approximateDistanceCategory(distanceKm: Double): String {
+        val rounded = distanceKm.roundToInt().coerceAtLeast(1)
+        return when {
+            rounded <= 5 -> "Nearby"
+            rounded <= 20 -> "Within your area"
+            rounded <= 65 -> "A short trip away"
+            else -> "In another city"
+        }
+    }
+
+    /**
+     * Computes an approximate public midpoint between two zone centers for neutral
+     * first-date venue suggestions without revealing exact user origins.
+     */
+    fun publicMidpoint(
+        latA: Double,
+        lonA: Double,
+        latB: Double,
+        lonB: Double
+    ): Pair<Double, Double> {
+        val midLat = ((latA + latB) / 2.0).coerceIn(-85.0, 85.0)
+        val midLon = ((lonA + lonB) / 2.0).coerceIn(-180.0, 180.0)
+        return midLat to midLon
     }
 }

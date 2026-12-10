@@ -48,8 +48,7 @@ credentials = "1.5.0"
 googleid = "1.1.1"
 turbine = "1.2.0"
 mockk = "1.13.16"
-# Mapbox Native SDK (requires MAPBOX_DOWNLOADS_TOKEN sk.* in authenticated Maven repo if enabled):
-# mapboxMaps = "11.10.2"
+mapboxMaps = "11.36.1"
 
 
 [libraries]
@@ -116,6 +115,8 @@ firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+mapbox-maps-ndk27 = { group = "com.mapbox.maps", name = "android-ndk27", version.ref = "mapboxMaps" }
+mapbox-maps-compose-ndk27 = { group = "com.mapbox.extension", name = "maps-compose-ndk27", version.ref = "mapboxMaps" }
 
 
 [plugins]

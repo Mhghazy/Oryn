@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Schedule
@@ -79,7 +81,9 @@ import com.example.BuildConfig
 import com.example.data.signOutFromOryn
 import com.example.debug.SyntheticInspectorEntry
 import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.MapStyleTheme
 import com.example.domain.model.UserAccount
+import com.example.ui.components.DatingPreferencesModalSheet
 import com.example.ui.components.OrynAvatarCircle
 import com.example.ui.components.OrynEditorialCard
 import com.example.ui.components.OrynRibbonEmblem
@@ -98,15 +102,18 @@ import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.OrynViewModel
+import com.oryn.app.core.util.GeohashHelper
 import kotlin.math.roundToLong
 
 private enum class ActiveSettingsDialog {
     NONE,
     EDIT_PROFILE,
+    DATING_PREFERENCES,
     AGE_PROXIMITY,
     FAITH_WORLDVIEW,
     LOCATION_PRECISION,
     MAPBOX_ZONE,
+    MAP_THEME,
     QUIET_HOURS,
     LANGUAGE,
     CURRENCY,
@@ -305,6 +312,14 @@ fun AppSettingsScreen(
             // 1. DISCOVERY & RESONANCE
             SettingsSectionBlock(title = "DISCOVERY & RESONANCE", trailingHeader = "Preferences") {
                 SettingsNavRow(
+                    icon = Icons.Outlined.FilterList,
+                    title = "Dating preferences",
+                    subtitle = account.datingPreferences.compactSummaryLabel(),
+                    onClick = { activeDialog = ActiveSettingsDialog.DATING_PREFERENCES },
+                    testTag = "settings_row_dating_preferences"
+                )
+                SettingsRowDivider()
+                SettingsNavRow(
                     icon = Icons.Outlined.Tune,
                     title = "Age & Proximity",
                     subtitle = "${account.minAge} – ${account.maxAge} years • Within $effectiveMiles miles",
@@ -400,6 +415,25 @@ fun AppSettingsScreen(
                     subtitle = locationLabel,
                     onClick = { activeDialog = ActiveSettingsDialog.LOCATION_PRECISION },
                     testTag = "settings_row_location"
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    icon = Icons.Outlined.Map,
+                    title = "Discoverable on Map",
+                    subtitle = "Show your privacy-masked zone on Discover Map",
+                    checked = account.mapDiscoveryEnabled,
+                    onCheckedChange = { enabled ->
+                        viewModel.toggleMapDiscoveryOptIn(enabled)
+                    },
+                    testTag = "settings_map_discovery_switch"
+                )
+                SettingsRowDivider()
+                SettingsNavRow(
+                    icon = Icons.Outlined.Palette,
+                    title = "Map Style Theme",
+                    subtitle = MapStyleTheme.fromKey(account.mapThemeMode).label,
+                    onClick = { activeDialog = ActiveSettingsDialog.MAP_THEME },
+                    testTag = "settings_row_map_theme"
                 )
                 SettingsRowDivider()
                 SettingsToggleRow(
@@ -628,6 +662,17 @@ fun AppSettingsScreen(
             )
         }
 
+        ActiveSettingsDialog.DATING_PREFERENCES -> {
+            DatingPreferencesModalSheet(
+                initialPreferences = account.datingPreferences,
+                isSaving = isSaving,
+                onDismiss = { activeDialog = ActiveSettingsDialog.NONE },
+                onSavePreferences = { updatedPrefs ->
+                    viewModel.updateDatingPreferences(updatedPrefs)
+                }
+            )
+        }
+
         ActiveSettingsDialog.AGE_PROXIMITY -> {
             SettingsAgeProximitySheet(
                 account = account,
@@ -653,7 +698,21 @@ fun AppSettingsScreen(
                         profile
                     )
                 },
-                onEditOwnWorldview = { activeDialog = ActiveSettingsDialog.EDIT_PROFILE }
+                onEditOwnWorldview = { activeDialog = ActiveSettingsDialog.EDIT_PROFILE },
+                onApplyHybridConstraints = { openToAll, accepted, sameRel, sameBr, sameSch, acceptUnk ->
+                    viewModel.updateAccountAndProfile(
+                        account.copy(
+                            openToAllTraditions = openToAll,
+                            acceptedTraditions = accepted,
+                            requireSameReligion = sameRel,
+                            requireSameBranch = sameBr,
+                            requireSameSchool = sameSch,
+                            acceptUnknownReligiousDetails = acceptUnk
+                        ),
+                        profile,
+                        "Faith & compatibility boundaries saved"
+                    )
+                }
             )
         }
 
@@ -677,16 +736,35 @@ fun AppSettingsScreen(
                 isSaving = isSaving,
                 onDismiss = { activeDialog = ActiveSettingsDialog.NONE },
                 onApplyZone = { updatedAcc ->
-                    val miles = (updatedAcc.maxDistanceKm / 1.60934).toInt().coerceAtLeast(5)
+                    val miles = (updatedAcc.maxDistanceKm / 1.60934).roundToLong().toInt().coerceIn(2, 120)
+                    val effectiveMapOptIn = updatedAcc.mapDiscoveryEnabled && !updatedAcc.discreetMode
                     viewModel.updateAccountAndProfile(
                         updatedAcc.copy(distanceMiles = miles),
                         profile.copy(
                             latitude = updatedAcc.latitude,
                             longitude = updatedAcc.longitude,
                             cityName = updatedAcc.cityName,
-                            neighborhoodName = updatedAcc.neighborhoodName
-                        )
+                            neighborhoodName = updatedAcc.neighborhoodName,
+                            geohash = GeohashHelper.encode(updatedAcc.latitude, updatedAcc.longitude, 5),
+                            locationPrecision = updatedAcc.locationPrecision,
+                            mapDiscoveryEnabled = effectiveMapOptIn
+                        ),
+                        bannerFeedback = "Privacy Halo & Mapbox settings synced"
                     )
+                }
+            )
+        }
+
+        ActiveSettingsDialog.MAP_THEME -> {
+            SettingsSingleOptionSheet(
+                title = "Map Style Theme",
+                subtitle = "Choose cartography theme for ORYN Discover Map",
+                options = MapStyleTheme.entries.map { it.label },
+                currentSelection = MapStyleTheme.fromKey(account.mapThemeMode).label,
+                onDismiss = { activeDialog = ActiveSettingsDialog.NONE },
+                onSelect = { label ->
+                    val chosen = MapStyleTheme.entries.firstOrNull { it.label == label } ?: MapStyleTheme.AUTO
+                    viewModel.setMapTheme(chosen)
                 }
             )
         }

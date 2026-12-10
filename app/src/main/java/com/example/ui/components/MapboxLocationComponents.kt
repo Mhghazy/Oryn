@@ -371,25 +371,34 @@ fun MapboxRadiusPickerCard(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(3L to "2m", 24L to "15m", 48L to "30m", 80L to "50m", 160L to "100m+").forEach { (km, label) ->
+                listOf(5L to "2m", 24L to "15m", 48L to "30m", 80L to "50m", 160L to "100m+").forEach { (km, label) ->
                     val close = kotlin.math.abs(radiusKm - km) <= 5
-                    OrynSelectableChip(
-                        label = label,
-                        selected = close,
-                        onClick = { onRadiusChanged(km) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (close) OrynEspresso else OrynCream,
+                        border = BorderStroke(1.dp, if (close) OrynEspresso else OrynOutline),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onRadiusChanged(km) }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (close) OrynCream else OrynInk,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
-            Slider(
-                value = radiusKm.toFloat().coerceIn(3f, 200f),
-                onValueChange = { onRadiusChanged(it.toLong()) },
-                valueRange = 3f..200f,
-                colors = SliderDefaults.colors(
-                    thumbColor = OrynEspresso,
-                    activeTrackColor = OrynTerracotta,
-                    inactiveTrackColor = OrynSand
-                ),
+            Spacer(modifier = Modifier.height(6.dp))
+            com.example.ui.screens.ThickHaloDistanceSlider(
+                radiusKm = radiusKm,
+                onRadiusKmChanged = onRadiusChanged,
                 modifier = Modifier.testTag("mapbox_radius_slider")
             )
 

@@ -81,7 +81,10 @@ import com.example.R
 import com.example.data.PhoneNumberFormatter
 import com.example.data.onGoogleSignInClicked
 import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.SignUpDraft
+import com.example.ui.components.DatingPreferencesModalSheet
+import com.example.ui.components.DatingPreferencesSummaryCard
 import com.example.ui.components.OrynCountryPickerSheet
 import com.example.ui.components.OrynEditorialCard
 import com.example.ui.components.OrynOutlinedButton
@@ -149,6 +152,8 @@ fun SignUpScreen(
 
     var showCountryModal by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showDatingPreferencesSheet by remember { mutableStateOf(false) }
+    var datingPreferences by remember { mutableStateOf(DatingPreferences()) }
     var isLoadingGoogle by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -244,7 +249,8 @@ fun SignUpScreen(
             email = cleanEmail,
             phoneNumber = normalizedPhone,
             isVirtualEmailAlias = useVirtualRelayAlias && cleanEmail.isNotBlank(),
-            acceptedPledge = true
+            acceptedPledge = true,
+            datingPreferences = datingPreferences
         )
     }
 
@@ -839,6 +845,33 @@ fun SignUpScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Section 4: Dating Preferences
+            OrynEditorialCard(
+                containerColor = OrynAlabaster,
+                borderColor = OrynOutline,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Partner Dating Preferences",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OrynInk,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    HorizontalDivider(color = OrynOutline.copy(alpha = 0.7f))
+                    DatingPreferencesSummaryCard(
+                        preferences = datingPreferences,
+                        onOpenPreferences = { showDatingPreferencesSheet = true },
+                        testTag = "sign_up_dating_preferences_button"
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             // Compact 18+ Community Covenant Pledge
@@ -944,7 +977,8 @@ fun SignUpScreen(
                         email = email.trim(),
                         phoneNumber = "",
                         isVirtualEmailAlias = useVirtualRelayAlias && email.trim().isNotBlank(),
-                        acceptedPledge = acceptedPledge
+                        acceptedPledge = acceptedPledge,
+                        datingPreferences = datingPreferences
                     )
                     errorMessage = null
                     onPrepareSignUpDraft(draft)
@@ -1015,5 +1049,13 @@ fun SignUpScreen(
                 )
             )
         }
+    }
+
+    if (showDatingPreferencesSheet) {
+        DatingPreferencesModalSheet(
+            initialPreferences = datingPreferences,
+            onDismiss = { showDatingPreferencesSheet = false },
+            onSavePreferences = { updated -> datingPreferences = updated }
+        )
     }
 }

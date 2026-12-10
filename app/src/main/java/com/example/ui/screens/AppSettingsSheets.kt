@@ -151,10 +151,22 @@ fun SettingsFaithPreferencesSheet(
     account: UserAccount,
     onDismiss: () -> Unit,
     onApply: (openToAll: Boolean, acceptedTraditions: List<String>) -> Unit,
-    onEditOwnWorldview: () -> Unit
+    onEditOwnWorldview: () -> Unit,
+    onApplyHybridConstraints: ((
+        openToAll: Boolean,
+        acceptedTraditions: List<String>,
+        requireSameReligion: Boolean,
+        requireSameBranch: Boolean,
+        requireSameSchool: Boolean,
+        acceptUnknown: Boolean
+    ) -> Unit)? = null
 ) {
     var openToAll by remember(account.openToAllTraditions) { mutableStateOf(account.openToAllTraditions) }
     var selected by remember(account.acceptedTraditions) { mutableStateOf(account.acceptedTraditions) }
+    var requireSameReligion by remember(account.requireSameReligion) { mutableStateOf(account.requireSameReligion) }
+    var requireSameBranch by remember(account.requireSameBranch) { mutableStateOf(account.requireSameBranch) }
+    var requireSameSchool by remember(account.requireSameSchool) { mutableStateOf(account.requireSameSchool) }
+    var acceptUnknown by remember(account.acceptUnknownReligiousDetails) { mutableStateOf(account.acceptUnknownReligiousDetails) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -202,6 +214,72 @@ fun SettingsFaithPreferencesSheet(
                 }
             }
 
+            Surface(shape = RoundedCornerShape(16.dp), color = OrynLinen, border = BorderStroke(1.dp, OrynOutline)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("RELIGIOUS COMPATIBILITY BOUNDARIES", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Require Same Faith", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                            Text("Hard filter for identical tradition", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                        }
+                        Switch(
+                            checked = requireSameReligion,
+                            onCheckedChange = { requireSameReligion = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Require Same Branch", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                            Text("Match only within your branch", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                        }
+                        Switch(
+                            checked = requireSameBranch,
+                            onCheckedChange = { requireSameBranch = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Require Same School", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                            Text("Strict school of thought filter", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                        }
+                        Switch(
+                            checked = requireSameSchool,
+                            onCheckedChange = { requireSameSchool = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Include Unspecified Faith Details", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                            Text("Keep profiles with 'Not specified' fields", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                        }
+                        Switch(
+                            checked = acceptUnknown,
+                            onCheckedChange = { acceptUnknown = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                        )
+                    }
+                }
+            }
+
             OrynOutlinedButton(
                 text = "Edit Your Own 3-Tier Worldview",
                 onClick = {
@@ -213,7 +291,18 @@ fun SettingsFaithPreferencesSheet(
             OrynPrimaryButton(
                 text = "Save Faith Preferences",
                 onClick = {
-                    onApply(openToAll, selected)
+                    if (onApplyHybridConstraints != null) {
+                        onApplyHybridConstraints(
+                            openToAll,
+                            selected,
+                            requireSameReligion,
+                            requireSameBranch,
+                            requireSameSchool,
+                            acceptUnknown
+                        )
+                    } else {
+                        onApply(openToAll, selected)
+                    }
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth()

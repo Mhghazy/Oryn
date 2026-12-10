@@ -28,7 +28,19 @@
         "targetSubregions": { "type": "array", "description": "Preferred target subregions." },
         "acceptedTraditions": { "type": "array", "description": "Preferred partner faith traditions." },
         "acceptedBranches": { "type": "array", "description": "Preferred partner faith branches." },
+        "acceptedSchools": { "type": "array", "description": "Preferred partner schools of thought." },
+        "rejectedTraditions": { "type": "array", "description": "Explicitly excluded faith traditions." },
+        "rejectedBranches": { "type": "array", "description": "Explicitly excluded faith branches." },
+        "rejectedSchools": { "type": "array", "description": "Explicitly excluded schools of thought." },
+        "requiredBeliefs": { "type": "array", "description": "Mandatory core partner beliefs." },
+        "requiredPractices": { "type": "array", "description": "Mandatory partner religious practices." },
+        "acceptedMarriageIntentions": { "type": "array", "description": "Accepted marriage/relationship intentions." },
+        "requireSameReligion": { "type": "boolean", "description": "Require identical canonical religion." },
+        "requireSameBranch": { "type": "boolean", "description": "Require identical canonical branch." },
+        "requireSameSchool": { "type": "boolean", "description": "Require identical canonical school." },
+        "acceptUnknownReligiousDetails": { "type": "boolean", "description": "Allow unknown/unspecified partner religious fields." },
         "openToAllTraditions": { "type": "boolean", "description": "Whether open to all traditions." },
+        "scoringWeights": { "type": "object", "description": "Optional per-dimension scoring weights." },
         "verifiedMembersOnly": { "type": "boolean", "description": "Filter discover feed to verified members." },
         "readReceiptsEnabled": { "type": "boolean", "description": "Show read receipts in dialogues." },
         "quietHoursEnabled": { "type": "boolean", "description": "Mute alerts during quiet sanctuary hours." },
@@ -51,8 +63,15 @@
         "neighborhoodName": { "type": "string", "description": "Resolved neighborhood name." },
         "covenantAccepted": { "type": "boolean", "description": "Whether the 18+ Community Covenant was accepted." },
         "onboardingComplete": { "type": "boolean", "description": "Whether onboarding steps are completed." },
+        "mapDiscoveryEnabled": { "type": "boolean", "description": "Whether user opts into appearing on discovery map." },
+        "mapThemeMode": { "type": "string", "enum": ["auto", "light", "dark", "immersive"], "description": "Preferred interactive map style theme." },
+        "locationUpdatedAt": { "type": "integer", "description": "Epoch millis of last user location update." },
+        "locationExpiresAt": { "type": "integer", "description": "Epoch millis when shared discovery halo expires." },
+        "datingPreferences": { "type": "object", "description": "Structured partner preference filters and flexible/dealbreaker toggles." },
+        "favoriteVenues": { "type": "array", "description": "Saved public date venues." },
         "passedUids": { "type": "array", "description": "Bounded list of dismissed profile UIDs." },
         "blockedUids": { "type": "array", "description": "Bounded list of blocked profile UIDs." },
+        "reportedUids": { "type": "array", "description": "Bounded list of reported profile UIDs." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
@@ -94,8 +113,12 @@
         "almaMater": { "type": "string", "description": "University or alma mater." },
         "cityName": { "type": "string", "description": "Public city label." },
         "neighborhoodName": { "type": "string", "description": "Optional public neighborhood label." },
-        "latitude": { "type": "number", "description": "Approximate latitude for distance calculation." },
-        "longitude": { "type": "number", "description": "Approximate longitude for distance calculation." },
+        "latitude": { "type": "number", "description": "Obfuscated public halo latitude for distance calculation." },
+        "longitude": { "type": "number", "description": "Obfuscated public halo longitude for distance calculation." },
+        "geohash": { "type": "string", "description": "Coarse geohash cell prefix for spatial queries." },
+        "locationPrecision": { "type": "string", "enum": ["neighborhood", "city", "regional"], "description": "Public privacy tier." },
+        "mapDiscoveryEnabled": { "type": "boolean", "description": "Opt-in flag for map discovery display." },
+        "locationExpiresAt": { "type": "integer", "description": "Epoch millis when halo freshness expires." },
         "lifestyleTags": { "type": "array", "description": "Bounded list of values and lifestyle tags." },
         "promptQuestion": { "type": "string", "description": "Selected personal prompt title." },
         "promptAnswer": { "type": "string", "description": "User answer to the prompt." },
@@ -110,6 +133,28 @@
         "idVerified": { "type": "boolean", "description": "Trust badge indicating ID check (must be false for synthetic docs)." },
         "discoverable": { "type": "boolean", "description": "Whether profile appears in Discover queries." },
         "compatibilityHighlights": { "type": "array", "description": "Curated compatibility highlights." },
+        "datingIntentions": { "type": "string", "description": "Member's own relationship intention." },
+        "childrenStatus": { "type": "string", "description": "Member's current children status." },
+        "familyPlans": { "type": "string", "description": "Member's future family plans." },
+        "drugs": { "type": "string", "description": "Recreational substance habit." },
+        "smoking": { "type": "string", "description": "Tobacco smoking habit." },
+        "marijuana": { "type": "string", "description": "Cannabis habit." },
+        "drinking": { "type": "string", "description": "Alcohol drinking habit." },
+        "politics": { "type": "string", "description": "Political perspective." },
+        "datingPreferences": { "type": "object", "description": "Partner dating preferences across all 10 categories." },
+        "religionId": { "type": "string", "description": "Canonical ontology ID for primary religion." },
+        "branchId": { "type": "string", "description": "Canonical ontology ID for branch/denomination." },
+        "schoolId": { "type": "string", "description": "Canonical ontology ID for primary school of thought." },
+        "secondarySchoolIds": { "type": "array", "description": "Additional compatible school concept IDs." },
+        "beliefs": { "type": "array", "description": "Structured religious or ethical belief IDs/labels." },
+        "religiousPractices": { "type": "array", "description": "Structured religious practice IDs/labels." },
+        "religiousImportance": { "type": "string", "description": "Importance of faith in daily partnership." },
+        "marriageIntention": { "type": "string", "description": "Long-term marriage or relationship intention." },
+        "familyExpectations": { "type": "array", "description": "Structured family and household expectations." },
+        "languagePreferences": { "type": "array", "description": "Preferred communication languages." },
+        "cachedProfileEmbedding": { "type": "array", "description": "Normalized semantic profile vector cache." },
+        "embeddingTextHash": { "type": "string", "description": "SHA-256 hash of semantic text for cache validation." },
+        "embeddingModelId": { "type": "string", "description": "Identifier of semantic embedding model used." },
         "isSynthetic": { "type": "boolean", "description": "True when seeded from the fake pool or showcase member cohort." },
         "seedBatchId": { "type": "string", "description": "Batch identifier for seeded fake pool and showcase profiles." },
         "syntheticScenario": { "type": "string", "description": "Compatibility test scenario tag for synthetic profiles." },
@@ -194,11 +239,92 @@
         "senderUid": { "type": "string", "description": "UID of message author." },
         "participantUids": { "type": "array", "description": "Denormalized participant UIDs from parent match." },
         "text": { "type": "string", "description": "Message body." },
-        "messageType": { "type": "string", "enum": ["text", "prompt_reply", "voice_note", "call_invite", "game_invite", "kind_closure"], "description": "Message category." },
+        "messageType": { "type": "string", "enum": ["text", "prompt_reply", "voice_note", "call_invite", "game_invite", "kind_closure", "date_plan"], "description": "Message category." },
         "audioDurationSeconds": { "type": "integer", "description": "Duration in seconds for voice notes." },
+        "datePlanVenueId": { "type": "string", "description": "Venue identifier for date_plan messages." },
+        "datePlanVenueName": { "type": "string", "description": "Public venue name." },
+        "datePlanVenueCategory": { "type": "string", "description": "Public venue category." },
+        "datePlanAddress": { "type": "string", "description": "Public venue address." },
+        "datePlanLat": { "type": "number", "description": "Public venue latitude." },
+        "datePlanLon": { "type": "number", "description": "Public venue longitude." },
+        "datePlanTimeLabel": { "type": "string", "description": "Proposed meetup time window." },
+        "datePlanStatus": { "type": "string", "enum": ["proposed", "accepted", "alternative_suggested"], "description": "Date invitation state." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
       },
       "required": ["senderUid", "participantUids", "text", "messageType", "createdAt"]
+    },
+    "ReligiousOntologyConcept": {
+      "title": "ReligiousOntologyConcept",
+      "description": "Language-independent religious knowledge graph concept with multilingual aliases and semantic edges.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "category": { "type": "string" },
+        "canonicalLabel": { "type": "string" },
+        "arabicLabel": { "type": "string" },
+        "parentId": { "type": "string" },
+        "aliases": { "type": "array" },
+        "relatedConceptIds": { "type": "array" },
+        "isUnknownOrUnspecified": { "type": "boolean" }
+      },
+      "required": ["id", "category", "canonicalLabel"]
+    },
+    "CompatibilityScoreRecord": {
+      "title": "CompatibilityScoreRecord",
+      "description": "Server-maintained pairwise hybrid compatibility score breakdown.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array" },
+        "scorePercent": { "type": "integer" },
+        "scoringVersion": { "type": "string" },
+        "ontologyVersion": { "type": "string" },
+        "explanationText": { "type": "string" }
+      },
+      "required": ["participantUids", "scorePercent", "scoringVersion"]
+    },
+    "AiMatchmakerProfile": {
+      "title": "AiMatchmakerProfile",
+      "description": "Private user-approved AI matchmaking preference memory and structured trait weights.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "memoryConsentEnabled": { "type": "boolean", "description": "Explicit user consent for saving conversational matchmaking memory." },
+        "voiceAutoPlayEnabled": { "type": "boolean", "description": "Whether AI replies automatically read aloud in non-hands-free chat." },
+        "preferredAgentLanguage": { "type": "string", "enum": ["auto", "ar-EG", "en-US"], "description": "Preferred speech recognition & TTS language mode." },
+        "personalityPreferences": { "type": "array", "description": "User personality and emotional style preferences." },
+        "relationshipGoals": { "type": "array", "description": "Relationship and marriage expectations extracted from conversation." },
+        "lifestylePreferences": { "type": "array", "description": "Daily rhythm and lifestyle preferences." },
+        "religiousPreferences": { "type": "array", "description": "Religious values, branch, and practice nuances." },
+        "languagePreferences": { "type": "array", "description": "Conversational languages." },
+        "preferredPartnerTraits": { "type": "array", "description": "Desired partner characteristics." },
+        "dealBreakers": { "type": "array", "description": "Strict non-negotiable partner requirements." },
+        "flexiblePreferences": { "type": "array", "description": "Soft or flexible preferences." },
+        "conversationInsights": { "type": "array", "description": "Concise human-readable summaries approved by the user." },
+        "structuredTraits": { "type": "object", "description": "Weighted preference attributes with preference value and importance level." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "memoryConsentEnabled", "createdAt", "updatedAt"]
+    },
+    "AiConversationMessage": {
+      "title": "AiConversationMessage",
+      "description": "Private text-only AI Matchmaker conversation turn (no raw audio).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "role": { "type": "string", "enum": ["user", "assistant"], "description": "Message speaker role." },
+        "text": { "type": "string", "description": "Conversational message body." },
+        "intent": { "type": "string", "description": "Recognized semantic intent." },
+        "detectedLanguage": { "type": "string", "description": "Detected language code." },
+        "containsSensitiveInsight": { "type": "boolean", "description": "Flags sensitive emotional/belief reflection to prevent unexpected public audio playback." },
+        "clarifyingQuestion": { "type": "string", "description": "Optional follow-up clarifying question." },
+        "recommendedUids": { "type": "array", "description": "Grounded candidate UIDs from ORYN database." },
+        "recommendedExplanations": { "type": "object", "description": "Map of candidate UID to grounded compatibility explanation." },
+        "pendingApprovalSummary": { "type": "string", "description": "Summary of extracted preferences awaiting user approval." },
+        "pendingApplied": { "type": "boolean", "description": "Whether the user approved/applied the extracted update." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -221,6 +347,22 @@
     "/matches/{matchId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Real-time chat messages nested under a match thread."
+    },
+    "/religious_ontology/{conceptId}": {
+      "schema": { "$ref": "#/entities/ReligiousOntologyConcept" },
+      "description": "Read-only religious knowledge graph concepts and multilingual alias overlays."
+    },
+    "/compatibility_scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/CompatibilityScoreRecord" },
+      "description": "Participant-scoped server-side compatibility cache."
+    },
+    "/users/{userId}/ai_profile/{profileDocId}": {
+      "schema": { "$ref": "#/entities/AiMatchmakerProfile" },
+      "description": "Private owner-only AI matchmaking preference memory document."
+    },
+    "/users/{userId}/ai_conversations/{messageId}": {
+      "schema": { "$ref": "#/entities/AiConversationMessage" },
+      "description": "Private owner-only AI matchmaking conversation history."
     }
   }
 }

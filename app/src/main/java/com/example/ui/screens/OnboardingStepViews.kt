@@ -1586,6 +1586,11 @@ fun OnboardingFaithStepView(
         style = MaterialTheme.typography.bodyMedium,
         color = OrynUmber
     )
+    Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.MultilingualWorldviewResolverCard(
+        selection = selection,
+        onSelectionChange = onSelectionChange
+    )
     Spacer(modifier = Modifier.height(16.dp))
 
     Text("1. Faith Tradition / Worldview", style = MaterialTheme.typography.titleSmall, color = OrynInk)
@@ -1710,6 +1715,12 @@ fun OnboardingFaithStepView(
             )
         }
     }
+
+    Spacer(modifier = Modifier.height(16.dp))
+    com.example.ui.components.StructuredBeliefsAndIntentionsSection(
+        selection = selection,
+        onSelectionChange = onSelectionChange
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -2033,8 +2044,20 @@ fun OnboardingPartnerPrefsStepView(
     acceptedTraditions: List<String>,
     onToggleTradition: (String) -> Unit,
     verifiedOnly: Boolean,
-    onVerifiedOnlyChange: (Boolean) -> Unit
+    onVerifiedOnlyChange: (Boolean) -> Unit,
+    datingPreferences: com.example.domain.model.DatingPreferences = com.example.domain.model.DatingPreferences(),
+    onDatingPreferencesChange: (com.example.domain.model.DatingPreferences) -> Unit = {},
+    requireSameReligion: Boolean = false,
+    onRequireSameReligionChange: (Boolean) -> Unit = {},
+    requireSameBranch: Boolean = false,
+    onRequireSameBranchChange: (Boolean) -> Unit = {},
+    requireSameSchool: Boolean = false,
+    onRequireSameSchoolChange: (Boolean) -> Unit = {},
+    acceptUnknownReligiousDetails: Boolean = true,
+    onAcceptUnknownReligiousDetailsChange: (Boolean) -> Unit = {}
 ) {
+    var showDatingPrefsModal by remember { mutableStateOf(false) }
+
     Text(
         text = "Who are you hoping to meet?",
         style = MaterialTheme.typography.headlineLarge,
@@ -2101,6 +2124,74 @@ fun OnboardingPartnerPrefsStepView(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Require Same Faith", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                    Text("Hard filter for identical canonical tradition", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                }
+                Switch(
+                    checked = requireSameReligion,
+                    onCheckedChange = onRequireSameReligionChange,
+                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Require Same Branch", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                    Text("Match only within your denomination / branch", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                }
+                Switch(
+                    checked = requireSameBranch,
+                    onCheckedChange = onRequireSameBranchChange,
+                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Require Same School", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                    Text("Strict alignment on school of thought", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                }
+                Switch(
+                    checked = requireSameSchool,
+                    onCheckedChange = onRequireSameSchoolChange,
+                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Include Unspecified Faith Details", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                    Text("Keep profiles with 'Not specified' or 'No particular school'", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                }
+                Switch(
+                    checked = acceptUnknownReligiousDetails,
+                    onCheckedChange = onAcceptUnknownReligiousDetailsChange,
+                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                )
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2118,5 +2209,20 @@ fun OnboardingPartnerPrefsStepView(
                 )
             }
         }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.DatingPreferencesSummaryCard(
+        preferences = datingPreferences,
+        onOpenPreferences = { showDatingPrefsModal = true },
+        testTag = "onboarding_dating_preferences_button"
+    )
+
+    if (showDatingPrefsModal) {
+        com.example.ui.components.DatingPreferencesModalSheet(
+            initialPreferences = datingPreferences,
+            onDismiss = { showDatingPrefsModal = false },
+            onSavePreferences = onDatingPreferencesChange
+        )
     }
 }

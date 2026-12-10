@@ -28,6 +28,7 @@ object DeterministicDiscoveryRanker {
         )
         val seekerPart = GenderPartitioner.parseBinaryPartition(seeker.gender) ?: return emptyList()
 
+        val effectiveConfig = config.withUserWeights(account.scoringWeights)
         val ranked = mutableListOf<RankedDiscoveryItem>()
         for (candidateProfile in candidates.distinctBy { it.userId }) {
             val candidateIsSynthetic = candidateProfile.userId.startsWith("syn_")
@@ -66,7 +67,7 @@ object DeterministicDiscoveryRanker {
                 MutualEligibilityEvaluator.evaluateMutual(
                     man = if (seekerPart == BinaryPartition.MAN) seeker else candidate,
                     woman = if (seekerPart == BinaryPartition.WOMAN) seeker else candidate,
-                    policy = config.eligibilityPolicy,
+                    policy = effectiveConfig.eligibilityPolicy,
                     externalExcludedByMan = if (seekerPart == BinaryPartition.MAN) excludedUids else emptySet(),
                     externalExcludedByWoman = if (seekerPart == BinaryPartition.WOMAN) excludedUids else emptySet()
                 )
@@ -74,17 +75,22 @@ object DeterministicDiscoveryRanker {
                 val forward = MutualEligibilityEvaluator.evaluateDirectional(
                     seeker = seeker,
                     candidate = candidate,
-                    policy = config.eligibilityPolicy,
+                    policy = effectiveConfig.eligibilityPolicy,
                     externalExcludedUids = excludedUids
                 )
                 val reversePublic = MutualEligibilityEvaluator.evaluateDirectional(
                     seeker = candidate,
                     candidate = seeker,
-                    policy = config.eligibilityPolicy.copy(
+                    policy = effectiveConfig.eligibilityPolicy.copy(
                         enforceMutualAgeRange = false,
                         enforceMutualDistanceReach = false,
                         enforceMutualFaithFilters = false,
-                        enforceVerifiedMemberGate = false
+                        enforceVerifiedMemberGate = false,
+                        enforceDatingPreferenceDealbreakers = false,
+                        enforceRejectedReligiousFilters = false,
+                        enforceSameReligionBranchSchool = false,
+                        enforceRequiredBeliefsAndPractices = false,
+                        enforceMarriageIntentionConstraint = false
                     ),
                     externalExcludedUids = emptySet()
                 )
@@ -98,22 +104,18 @@ object DeterministicDiscoveryRanker {
 
             if (!eligibility.eligible) continue
 
-            val scoreResult = if (partnerAccount != null) {
-                val man = if (seekerPart == BinaryPartition.MAN) seeker else candidate
-                val woman = if (seekerPart == BinaryPartition.WOMAN) seeker else candidate
-                ReciprocalCompatibilityScorer.scoreReciprocal(man, woman, config)
-            } else {
-                val man = if (seekerPart == BinaryPartition.MAN) seeker else candidate
-                val woman = if (seekerPart == BinaryPartition.WOMAN) seeker else candidate
-                ReciprocalCompatibilityScorer.scoreReciprocal(man, woman, config)
-            }
+            val man = if (seekerPart == BinaryPartition.MAN) seeker else candidate
+            val woman = if (seekerPart == BinaryPartition.WOMAN) seeker else candidate
+            val scoreResult = ReciprocalCompatibilityScorer.scoreReciprocal(man, woman, effectiveConfig)
 
             ranked += RankedDiscoveryItem(
                 profile = candidateProfile,
                 edgeScore = scoreResult.score,
                 scorePercent = scoreResult.scorePercent,
                 distanceKm = seeker.distanceKmTo(candidate),
-                reasons = scoreResult.reasons
+                reasons = scoreResult.reasons,
+                explanationText = scoreResult.explanationText,
+                reciprocalScore = scoreResult
             )
         }
 

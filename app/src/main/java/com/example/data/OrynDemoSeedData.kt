@@ -2,10 +2,12 @@ package com.example.data
 
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionLike
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.MatchThread
 import com.example.domain.model.PhotoStorySlot
+import com.example.domain.model.PreferenceCategoryFilter
 import com.example.domain.model.UserAccount
 import com.google.firebase.Timestamp
 import java.util.Date
@@ -58,7 +60,28 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        compatibilityHighlights = listOf("Contemplative Rhythm", "Marylebone • London", "85%+ Profile Depth")
+        compatibilityHighlights = listOf("Contemplative Rhythm", "Marylebone • London", "85%+ Profile Depth"),
+        datingIntentions = "Life partner",
+        childrenStatus = "Don't have children",
+        familyPlans = "Want children",
+        drugs = "No",
+        smoking = "No",
+        marijuana = "No",
+        drinking = "Sometimes",
+        politics = "Moderate",
+        datingPreferences = DatingPreferences(
+            heightOpenToAll = false,
+            heightMinCm = 173,
+            heightMaxCm = 196,
+            heightDealbreaker = false,
+            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
+            children = PreferenceCategoryFilter(listOf("Don't have children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            drinking = PreferenceCategoryFilter(listOf("No", "Sometimes"), dealbreaker = false),
+            education = PreferenceCategoryFilter(listOf("Undergrad", "Postgrad"), dealbreaker = false)
+        )
     )
 
     fun omarProfile(uid: String = DemoPersona.OMAR.userId): DiscoveryProfile = DiscoveryProfile(
@@ -107,7 +130,29 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        compatibilityHighlights = listOf("Shared Values", "2 km away", "ID & Phone Verified")
+        compatibilityHighlights = listOf("Shared Values", "2 km away", "ID & Phone Verified"),
+        datingIntentions = "Life partner",
+        childrenStatus = "Don't have children",
+        familyPlans = "Want children",
+        drugs = "No",
+        smoking = "No",
+        marijuana = "No",
+        drinking = "No",
+        politics = "Moderate",
+        datingPreferences = DatingPreferences(
+            heightOpenToAll = false,
+            heightMinCm = 158,
+            heightMaxCm = 178,
+            heightDealbreaker = false,
+            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
+            children = PreferenceCategoryFilter(listOf("Don't have children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            marijuana = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            drinking = PreferenceCategoryFilter(listOf("No", "Sometimes"), dealbreaker = false),
+            education = PreferenceCategoryFilter(listOf("Undergrad", "Postgrad"), dealbreaker = false)
+        )
     )
 
     fun sorayaProfile(): DiscoveryProfile = DiscoveryProfile(
@@ -153,7 +198,26 @@ object OrynDemoSeedData {
         phoneVerified = true,
         photoVerified = true,
         idVerified = true,
-        discoverable = true
+        discoverable = true,
+        datingIntentions = "Long-term relationship",
+        childrenStatus = "Don't have children",
+        familyPlans = "Want children",
+        drugs = "No",
+        smoking = "No",
+        marijuana = "No",
+        drinking = "No",
+        politics = "Liberal",
+        datingPreferences = DatingPreferences(
+            heightOpenToAll = false,
+            heightMinCm = 172,
+            heightMaxCm = 194,
+            heightDealbreaker = false,
+            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            education = PreferenceCategoryFilter(listOf("Postgrad"), dealbreaker = false)
+        )
     )
 
     fun danielProfile(): DiscoveryProfile = DiscoveryProfile(
@@ -200,7 +264,23 @@ object OrynDemoSeedData {
         phoneVerified = true,
         photoVerified = true,
         idVerified = true,
-        discoverable = true
+        discoverable = true,
+        datingIntentions = "Life partner",
+        childrenStatus = "Don't have children",
+        familyPlans = "Want children",
+        drugs = "No",
+        smoking = "No",
+        marijuana = "No",
+        drinking = "Sometimes",
+        politics = "Moderate",
+        datingPreferences = DatingPreferences(
+            heightOpenToAll = true,
+            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
+            children = PreferenceCategoryFilter(listOf("Don't have children", "Have children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
+        )
     )
 
     fun tariqProfile(): DiscoveryProfile = DiscoveryProfile(
@@ -242,7 +322,25 @@ object OrynDemoSeedData {
         phoneVerified = true,
         photoVerified = true,
         idVerified = true,
-        discoverable = true
+        discoverable = true,
+        datingIntentions = "Long-term, open to short",
+        childrenStatus = "Don't have children",
+        familyPlans = "Open to children",
+        drugs = "No",
+        smoking = "No",
+        marijuana = "Sometimes",
+        drinking = "Sometimes",
+        politics = "Liberal",
+        datingPreferences = DatingPreferences(
+            heightOpenToAll = false,
+            heightMinCm = 156,
+            heightMaxCm = 180,
+            heightDealbreaker = false,
+            datingIntentions = PreferenceCategoryFilter(listOf("Long-term relationship", "Long-term, open to short"), dealbreaker = false),
+            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            politics = PreferenceCategoryFilter(listOf("Liberal", "Moderate"), dealbreaker = false)
+        )
     )
 
     fun maryamProfile(): DiscoveryProfile = DiscoveryProfile(
@@ -284,7 +382,27 @@ object OrynDemoSeedData {
         phoneVerified = true,
         photoVerified = true,
         idVerified = true,
-        discoverable = true
+        discoverable = true,
+        datingIntentions = "Life partner",
+        childrenStatus = "Don't have children",
+        familyPlans = "Want children",
+        drugs = "No",
+        smoking = "No",
+        marijuana = "No",
+        drinking = "No",
+        politics = "Moderate",
+        datingPreferences = DatingPreferences(
+            heightOpenToAll = false,
+            heightMinCm = 174,
+            heightMaxCm = 195,
+            heightDealbreaker = false,
+            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
+            children = PreferenceCategoryFilter(listOf("Don't have children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
+            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
+            drinking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
+        )
     )
 
     fun demoAccountFor(persona: DemoPersona, profile: DiscoveryProfile): UserAccount = UserAccount(
@@ -327,6 +445,7 @@ object OrynDemoSeedData {
         longitude = profile.longitude,
         cityName = profile.cityName,
         neighborhoodName = profile.neighborhoodName,
+        datingPreferences = profile.datingPreferences,
         covenantAccepted = true,
         onboardingComplete = true
     )
@@ -476,7 +595,11 @@ object OrynDemoSeedData {
     }
 
     fun seededMatchesFor(activeUid: String, myProfile: DiscoveryProfile): Pair<List<MatchThread>, Map<String, List<ChatMessage>>> {
-        val now = Timestamp(Date())
+        val nowMs = System.currentTimeMillis()
+        val now = Timestamp(Date(nowMs))
+        val minus14Min = Timestamp(Date(nowMs - 14 * 60_000L))
+        val minus7Min = Timestamp(Date(nowMs - 7 * 60_000L))
+        val minus25Min = Timestamp(Date(nowMs - 25 * 60_000L))
         return if (activeUid == DemoPersona.OMAR.userId || myProfile.gender.equals("Man", ignoreCase = true)) {
             val matchId = "demo_match_maya_omar"
             val match = MatchThread(
@@ -497,7 +620,7 @@ object OrynDemoSeedData {
                 activeGameType = "chess",
                 activeGameStatus = "in_progress",
                 lastMessageAt = now,
-                createdAt = now
+                createdAt = minus14Min
             )
             val msgs = listOf(
                 ChatMessage(
@@ -506,7 +629,7 @@ object OrynDemoSeedData {
                     participantUids = match.participantUids,
                     text = "Hi Maya — your note on stillness between deadlines felt refreshing. Which architecture book is beside your espresso lately?",
                     messageType = "text",
-                    createdAt = now
+                    createdAt = minus14Min
                 ),
                 ChatMessage(
                     id = "m_2",
@@ -516,7 +639,7 @@ object OrynDemoSeedData {
                     messageType = "voice_note",
                     audioDurationSeconds = 24,
                     audioWaveform = listOf(0.3f, 0.7f, 0.9f, 0.5f, 0.8f, 0.4f, 0.65f, 0.85f, 0.45f, 0.6f, 0.35f, 0.75f),
-                    createdAt = now
+                    createdAt = minus7Min
                 ),
                 ChatMessage(
                     id = "m_3",
@@ -548,7 +671,7 @@ object OrynDemoSeedData {
                 activeGameType = "chess",
                 activeGameStatus = "in_progress",
                 lastMessageAt = now,
-                createdAt = now
+                createdAt = minus14Min
             )
             val match2Id = "demo_match_soraya"
             val match2 = MatchThread(
@@ -565,11 +688,11 @@ object OrynDemoSeedData {
                 icebreakerNote = "Let's swap favorite quiet teahouses in London.",
                 lastMessage = "Sent an invitation for a Mindful 15-min Voice Call",
                 lastSenderUid = "demo_soraya_29",
-                unreadCount = 0,
+                unreadCount = 1,
                 activeGameType = "alignment_quiz",
                 activeGameStatus = "invitation_sent",
-                lastMessageAt = now,
-                createdAt = now
+                lastMessageAt = minus25Min,
+                createdAt = minus25Min
             )
             val msgs1 = listOf(
                 ChatMessage(
@@ -578,7 +701,7 @@ object OrynDemoSeedData {
                     participantUids = match1.participantUids,
                     text = "Hi Maya — I'm glad we connected. Urban planning and architectural craft share so much quiet patience.",
                     messageType = "text",
-                    createdAt = now
+                    createdAt = minus14Min
                 ),
                 ChatMessage(
                     id = "m_102",
@@ -588,7 +711,7 @@ object OrynDemoSeedData {
                     messageType = "voice_note",
                     audioDurationSeconds = 28,
                     audioWaveform = listOf(0.25f, 0.55f, 0.85f, 0.65f, 0.9f, 0.45f, 0.7f, 0.5f, 0.8f, 0.6f, 0.4f, 0.3f),
-                    createdAt = now
+                    createdAt = minus7Min
                 ),
                 ChatMessage(
                     id = "m_103",
@@ -606,7 +729,7 @@ object OrynDemoSeedData {
                     participantUids = match2.participantUids,
                     text = "Would you enjoy a calm 15-minute Mindful Call this Sunday afternoon?",
                     messageType = "call_invite",
-                    createdAt = now
+                    createdAt = minus25Min
                 )
             )
             listOf(match1, match2) to mapOf(matchId to msgs1, match2Id to msgs2)

@@ -1,8 +1,5 @@
 package com.example.ui.screens
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,16 +24,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.domain.catalog.FaithTierSelection
 import com.example.domain.catalog.OrynFaithCatalog
+import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.IdDocumentType
 import com.example.domain.model.IdVerificationTelemetry
@@ -44,12 +40,13 @@ import com.example.domain.model.MapboxPlace
 import com.example.domain.model.UserAccount
 import com.example.domain.model.defaultInterestedInForGender
 import com.example.ui.components.IdentityScannerCard
-import com.example.ui.components.MapboxRadiusPickerCard
+import com.example.ui.components.MultilingualWorldviewResolverCard
 import com.example.ui.components.OrynHeightSliderSheet
 import com.example.ui.components.OrynInputField
 import com.example.ui.components.OrynOutlinedButton
 import com.example.ui.components.OrynPrimaryButton
 import com.example.ui.components.OrynSelectableChip
+import com.example.ui.components.StructuredBeliefsAndIntentionsSection
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynCrimson
 import com.example.ui.theme.OrynCrimsonSoft
@@ -85,7 +82,11 @@ fun ProfileEditModalSheet(
                 practiceCadence = profile.practiceLevel.ifBlank { "Practicing Regularly" },
                 dietaryLiving = profile.dietaryLiving,
                 reflectionHabit = profile.reflectionHabit,
-                customTraditionWriteIn = profile.customFaithWriteIn
+                customTraditionWriteIn = profile.customFaithWriteIn,
+                beliefs = profile.beliefs,
+                religiousPractices = profile.religiousPractices,
+                marriageIntention = profile.marriageIntention,
+                familyExpectations = profile.familyExpectations
             )
         )
     }
@@ -131,6 +132,14 @@ fun ProfileEditModalSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             OrynInputField(label = "Bio", value = bio, onValueChange = { bio = it.take(450) }, placeholder = "Your intentional story...", singleLine = false)
+
+            MultilingualWorldviewResolverCard(
+                selection = faithSel,
+                onSelectionChange = {
+                    faithSel = it
+                    validationError = null
+                }
+            )
 
             Text("1. TRADITION / WORLDVIEW", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -201,6 +210,14 @@ fun ProfileEditModalSheet(
                 )
             }
 
+            StructuredBeliefsAndIntentionsSection(
+                selection = faithSel,
+                onSelectionChange = {
+                    faithSel = it
+                    validationError = null
+                }
+            )
+
             if (!validationError.isNullOrBlank()) {
                 Surface(shape = RoundedCornerShape(14.dp), color = OrynCrimsonSoft, border = BorderStroke(1.dp, OrynCrimson.copy(alpha = 0.25f))) {
                     Text(validationError ?: "", style = MaterialTheme.typography.bodySmall, color = OrynCrimson, modifier = Modifier.padding(12.dp))
@@ -216,6 +233,14 @@ fun ProfileEditModalSheet(
                         validationError = err
                         return@OrynPrimaryButton
                     }
+                    val resolvedRel = faithSel.resolvedTradition()
+                    val resolvedBranch = faithSel.resolvedBranch()
+                    val resolvedSchool = faithSel.resolvedSchool()
+                    val hierarchy = ReligiousOntologyRegistry.defaultRegistry.resolveWorldviewHierarchy(
+                        resolvedRel,
+                        resolvedBranch,
+                        resolvedSchool
+                    )
                     onSaveProfile(
                         profile.copy(
                             displayName = displayName.trim().ifBlank { profile.displayName },
@@ -225,13 +250,20 @@ fun ProfileEditModalSheet(
                             education = education.trim(),
                             bio = bio.trim(),
                             heightCm = heightCm,
-                            faith = faithSel.resolvedTradition(),
-                            faithBranch = faithSel.resolvedBranch(),
-                            schoolOfThought = faithSel.resolvedSchool(),
+                            faith = resolvedRel,
+                            faithBranch = resolvedBranch,
+                            schoolOfThought = resolvedSchool,
                             practiceLevel = faithSel.practiceCadence,
                             dietaryLiving = faithSel.dietaryLiving,
                             reflectionHabit = faithSel.reflectionHabit,
-                            customFaithWriteIn = faithSel.customTraditionWriteIn
+                            customFaithWriteIn = faithSel.customTraditionWriteIn,
+                            religionId = hierarchy.first.resolvedConceptId.orEmpty(),
+                            branchId = hierarchy.second.resolvedConceptId.orEmpty(),
+                            schoolId = hierarchy.third.resolvedConceptId.orEmpty(),
+                            beliefs = faithSel.beliefs,
+                            religiousPractices = faithSel.religiousPractices,
+                            marriageIntention = faithSel.marriageIntention,
+                            familyExpectations = faithSel.familyExpectations
                         )
                     )
                     onDismiss()
@@ -286,7 +318,6 @@ fun ProfileIdScannerModalSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileMapboxZoneModalSheet(
     viewModel: OrynViewModel,
@@ -295,105 +326,17 @@ fun ProfileMapboxZoneModalSheet(
     isSearching: Boolean,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onApplyZone: (UserAccount) -> Unit
+    onApplyZone: (UserAccount) -> Unit,
+    onOpenMatchChat: (String) -> Unit = {}
 ) {
-    val context = LocalContext.current
-    var draftLat by remember(account.latitude) { mutableStateOf(account.latitude) }
-    var draftLon by remember(account.longitude) { mutableStateOf(account.longitude) }
-    var draftCity by remember(account.cityName) { mutableStateOf(account.cityName) }
-    var draftHood by remember(account.neighborhoodName) { mutableStateOf(account.neighborhoodName) }
-    var draftRadius by remember(account.maxDistanceKm) { mutableLongStateOf(account.maxDistanceKm) }
-    var draftPrecision by remember(account.locationPrecision) { mutableStateOf(account.locationPrecision) }
-    var draftReach by remember(account.reachMode) { mutableStateOf(account.reachMode) }
-    var draftPriority by remember(account.priorityOrder) { mutableStateOf(account.priorityOrder) }
-    var draftCountries by remember(account.targetCountries) { mutableStateOf(account.targetCountries) }
-    var draftSubregions by remember(account.targetSubregions) { mutableStateOf(account.targetSubregions) }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { perms ->
-        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            viewModel.resolveDeviceGpsLocation(context) { place ->
-                draftLat = place.latitude; draftLon = place.longitude
-                draftCity = place.cityName; draftHood = place.neighborhoodName
-            }
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = OrynCream
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-        ) {
-            MapboxRadiusPickerCard(
-                latitude = draftLat,
-                longitude = draftLon,
-                cityName = draftCity,
-                neighborhoodName = draftHood,
-                radiusKm = draftRadius,
-                locationPrecision = draftPrecision,
-                reachMode = draftReach,
-                priorityOrder = draftPriority,
-                selectedCountries = draftCountries,
-                selectedSubregions = draftSubregions,
-                hasLiveMapboxToken = viewModel.mapboxRepository.hasLiveToken(),
-                staticMapUrl = viewModel.mapboxRepository.buildStaticMapUrl(draftLat, draftLon, draftRadius),
-                searchResults = mapboxResults,
-                isSearching = isSearching,
-                onSearchQuery = viewModel::searchMapboxPlaces,
-                onSelectPlace = { place ->
-                    draftLat = place.latitude; draftLon = place.longitude
-                    draftCity = place.cityName; draftHood = place.neighborhoodName
-                },
-                onRequestGps = {
-                    locationPermissionLauncher.launch(
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                    )
-                },
-                onRadiusChanged = { draftRadius = it },
-                onCoordinatesPan = { lat, lon -> draftLat = lat; draftLon = lon },
-                onPrecisionChanged = { draftPrecision = it },
-                onReachModeChanged = { draftReach = it },
-                onPriorityOrderChanged = { draftPriority = it },
-                onToggleCountry = { iso ->
-                    draftCountries = if (iso in draftCountries) draftCountries - iso else draftCountries + iso
-                },
-                onToggleSubregion = { sub ->
-                    draftSubregions = if (sub in draftSubregions) draftSubregions - sub else draftSubregions + sub
-                }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            OrynPrimaryButton(
-                text = "Apply Zone & Radius",
-                isLoading = isSaving,
-                onClick = {
-                    onApplyZone(
-                        account.copy(
-                            latitude = draftLat,
-                            longitude = draftLon,
-                            cityName = draftCity,
-                            neighborhoodName = draftHood,
-                            maxDistanceKm = draftRadius,
-                            locationPrecision = draftPrecision,
-                            reachMode = draftReach,
-                            priorityOrder = draftPriority,
-                            targetCountries = draftCountries,
-                            targetSubregions = draftSubregions
-                        )
-                    )
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(22.dp))
-        }
-    }
+    PrivacyHaloMapboxSheet(
+        viewModel = viewModel,
+        account = account,
+        mapboxResults = mapboxResults,
+        isSearching = isSearching,
+        isSaving = isSaving,
+        onDismiss = onDismiss,
+        onApplyZone = onApplyZone,
+        onOpenMatchChat = onOpenMatchChat
+    )
 }

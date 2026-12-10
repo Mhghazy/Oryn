@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
@@ -34,7 +38,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -43,7 +49,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -236,7 +245,8 @@ fun OrynSelectableChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null
 ) {
     Surface(
         modifier = modifier
@@ -247,10 +257,20 @@ fun OrynSelectableChip(
         color = if (selected) OrynEspresso else OrynAlabaster,
         border = BorderStroke(1.dp, if (selected) OrynEspresso else OrynOutline)
     ) {
-        Box(
+        Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (selected) OrynCream else OrynEspresso,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -409,14 +429,43 @@ fun OrynInputField(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OrynCountryPickerSheet(
-    title: String = "Select Country (196+)",
+    title: String = "Worldwide Discovery Directory",
     selectedIsoCodes: Set<String> = emptySet(),
     multiSelect: Boolean = false,
+    openToAllCountries: Boolean = false,
+    onToggleOpenToAll: (() -> Unit)? = null,
+    onSelectAllVisible: ((List<OrynCountry>) -> Unit)? = null,
+    onClearAll: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSelectCountry: (OrynCountry) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val filteredCountries = remember(searchQuery) { OrynCountriesCatalog.search(searchQuery) }
+    var activeRegionTab by remember { mutableStateOf("all") }
+
+    val regionTabs = remember {
+        listOf(
+            "all" to "All Nations",
+            "europe" to "Europe & UK",
+            "americas" to "Americas",
+            "middle-east" to "Middle East & Gulf",
+            "asia" to "Asia Pacific",
+            "africa" to "Africa",
+            "oceania" to "Oceania"
+        )
+    }
+
+    val filteredCountries = remember(searchQuery, activeRegionTab) {
+        val base = OrynCountriesCatalog.search(searchQuery)
+        when (activeRegionTab) {
+            "europe" -> base.filter { it.region in listOf("Europe", "Mediterranean", "Eurasia", "Caucasus") }
+            "americas" -> base.filter { it.region in listOf("North America", "South America", "Central America", "Caribbean") }
+            "middle-east" -> base.filter { it.region in listOf("Middle East", "North Africa") }
+            "asia" -> base.filter { it.region in listOf("East Asia", "South Asia", "Southeast Asia", "Central Asia") }
+            "africa" -> base.filter { it.region.contains("Africa", ignoreCase = true) }
+            "oceania" -> base.filter { it.region == "Oceania" }
+            else -> base
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -426,90 +475,179 @@ fun OrynCountryPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 420.dp, max = 640.dp)
-                .padding(horizontal = 20.dp)
+                .heightIn(min = 460.dp, max = 680.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Public,
-                    contentDescription = null,
-                    tint = OrynTerracotta,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = OrynInk
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Search across ${OrynCountriesCatalog.allCountries.size} sovereign countries & dial codes.",
-                style = MaterialTheme.typography.bodySmall,
-                color = OrynUmber
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search country, ISO code, or +dial code...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search country") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = OrynEspresso,
-                    unfocusedBorderColor = OrynOutline,
-                    focusedContainerColor = OrynAlabaster,
-                    unfocusedContainerColor = OrynAlabaster
-                ),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("country_picker_search")
-            )
-
-            if (searchQuery.isBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "POPULAR",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = OrynTerracotta
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OrynCountriesCatalog.popularCountries.forEach { country ->
-                        OrynSelectableChip(
-                            label = "${country.flag} ${country.name} (${country.dialCode})",
-                            selected = country.iso3 in selectedIsoCodes,
-                            onClick = {
-                                onSelectCountry(country)
-                                if (!multiSelect) onDismiss()
-                            }
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = OrynEspresso,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = OrynInk
                         )
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Explore sovereign nations worldwide or stay open to intentional connections globally.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynUmber
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close countries directory", tint = OrynUmber)
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(filteredCountries, key = { it.iso3 }) { country ->
-                    val isSelected = country.iso3 in selectedIsoCodes
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search countries (e.g. United Kingdom, Canada, UAE)...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search country") },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = OrynEspresso,
+                        unfocusedBorderColor = OrynOutline,
+                        focusedContainerColor = OrynAlabaster,
+                        unfocusedContainerColor = OrynAlabaster
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("country_picker_search")
+                )
+
+                if (onToggleOpenToAll != null) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) OrynTerracottaSoft else OrynAlabaster,
-                        border = BorderStroke(1.dp, if (isSelected) OrynTerracotta else OrynOutline),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (openToAllCountries) OrynTerracottaSoft else OrynLinen,
+                        border = BorderStroke(1.dp, if (openToAllCountries) OrynEspresso else OrynOutline),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onToggleOpenToAll() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = OrynEspresso.copy(alpha = 0.1f),
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.AllInclusive, contentDescription = null, tint = OrynEspresso, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text("Open to All Countries (Global Reach)", style = MaterialTheme.typography.labelLarge, color = OrynInk)
+                                    Text(
+                                        text = "Connect with intentional partners everywhere regardless of borders",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OrynUmber
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = openToAllCountries,
+                                onCheckedChange = { onToggleOpenToAll() },
+                                colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    regionTabs.forEach { (key, label) ->
+                        OrynSelectableChip(
+                            label = label,
+                            selected = activeRegionTab == key,
+                            onClick = { activeRegionTab = key }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Showing ${filteredCountries.size} Sovereign Nations",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynUmber
+                    )
+                    if (multiSelect && onSelectAllVisible != null && onClearAll != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { onSelectAllVisible(filteredCountries) }) {
+                                Text("Select Visible", style = MaterialTheme.typography.labelSmall, color = OrynEspresso)
+                            }
+                            TextButton(onClick = onClearAll) {
+                                Text("Clear All", style = MaterialTheme.typography.labelSmall, color = OrynUmber)
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = OrynOutline)
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 10.dp)
+            ) {
+                items(filteredCountries, key = { it.iso3 }) { country ->
+                    val isSelected = openToAllCountries || country.iso3 in selectedIsoCodes
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) OrynTerracottaSoft else OrynAlabaster,
+                        border = BorderStroke(1.dp, if (isSelected) OrynEspresso else OrynOutline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !openToAllCountries) {
                                 onSelectCountry(country)
                                 if (!multiSelect) onDismiss()
                             }
@@ -517,7 +655,7 @@ fun OrynCountryPickerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -534,7 +672,7 @@ fun OrynCountryPickerSheet(
                                         color = OrynInk
                                     )
                                     Text(
-                                        text = "${country.region} • ${country.iso3}",
+                                        text = "${country.region.uppercase()} • ${country.iso3}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = OrynUmber
                                     )
@@ -549,16 +687,50 @@ fun OrynCountryPickerSheet(
                                 )
                                 if (isSelected) {
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = "Selected",
-                                        tint = OrynEspresso,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = OrynEspresso,
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = "Selected",
+                                                tint = OrynCream,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            if (multiSelect) {
+                HorizontalDivider(color = OrynOutline)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(OrynAlabaster)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Done", color = OrynUmber)
+                    }
+                    OrynPrimaryButton(
+                        text = if (openToAllCountries) {
+                            "Confirm All Countries (Worldwide)"
+                        } else {
+                            "Confirm Countries (${selectedIsoCodes.size} selected)"
+                        },
+                        leadingIcon = Icons.Filled.Check,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

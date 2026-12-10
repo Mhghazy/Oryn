@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,10 +25,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -78,6 +81,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.MapboxLocationRepository
 import com.example.data.OrynRepository
 import com.example.data.PhoneVerificationHelper
+import com.example.data.ai.AiMemoryRepository
+import com.example.data.ai.configureAppCheck
 import com.example.data.authStateFlow
 import com.example.data.signOutFromOryn
 import com.example.domain.model.DemoPersona
@@ -86,6 +91,7 @@ import com.example.domain.model.SignUpDraft
 import com.example.domain.model.UiState
 import com.example.domain.model.UserAccount
 import com.example.ui.screens.AccountRecoveryScreen
+import com.example.ui.screens.AiMatchmakerScreen
 import com.example.ui.screens.AppSettingsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DiscoverScreen
@@ -109,6 +115,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 object OrynRoutes {
     const val DISCOVER = "discover"
+    const val AI_MATCHMAKER = "ai_matchmaker"
     const val LIKES = "likes"
     const val MATCHES = "matches"
     const val PROFILE = "profile"
@@ -132,6 +139,7 @@ private data class OrynNavTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -300,7 +308,8 @@ private fun AuthenticatedOrynShell(
                     userPhone = userPhone,
                     signUpDraft = signUpDraft,
                     isLocalSession = isLocalSession,
-                    initialDemoPersona = initialDemoPersona
+                    initialDemoPersona = initialDemoPersona,
+                    aiMemoryRepository = if (isLocalSession) null else AiMemoryRepository(db)
                 )
             }
         }
@@ -413,6 +422,7 @@ private fun AuthenticatedOrynShell(
 
                 val tabs = listOf(
                     OrynNavTab(OrynRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore, "tab_discover"),
+                    OrynNavTab(OrynRoutes.AI_MATCHMAKER, "Matchmaker", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "tab_ai_agent"),
                     OrynNavTab(OrynRoutes.LIKES, "Likes", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "tab_likes"),
                     OrynNavTab(OrynRoutes.MATCHES, "Matches", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_matches"),
                     OrynNavTab(OrynRoutes.PROFILE, "Profile", Icons.Filled.Person, Icons.Outlined.Person, "tab_profile")
@@ -490,6 +500,7 @@ private fun AuthenticatedOrynShell(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding)
                         ) {
                             if (showNavChrome && useRail) {
                                 NavigationRail(
@@ -545,6 +556,17 @@ private fun AuthenticatedOrynShell(
                                                 }
                                             )
                                         }
+                                        composable(OrynRoutes.AI_MATCHMAKER) {
+                                            AiMatchmakerScreen(
+                                                viewModel = viewModel,
+                                                account = account,
+                                                myProfile = profile,
+                                                onOpenMatchChat = { matchId ->
+                                                    viewModel.openMatchChat(matchId)
+                                                    navigateTab(OrynRoutes.MATCHES)
+                                                }
+                                            )
+                                        }
                                         composable(OrynRoutes.LIKES) {
                                             LikesScreen(viewModel = viewModel)
                                         }
@@ -559,7 +581,11 @@ private fun AuthenticatedOrynShell(
                                                 isLocalSession = isLocalSession,
                                                 onOpenAppSettings = { navController.navigate(OrynRoutes.SETTINGS) },
                                                 onOpenAccountRecovery = onOpenAccountRecovery,
-                                                onSignOutLocal = onSignOutLocal
+                                                onSignOutLocal = onSignOutLocal,
+                                                onOpenMatchChat = { matchId ->
+                                                    viewModel.openMatchChat(matchId)
+                                                    navigateTab(OrynRoutes.MATCHES)
+                                                }
                                             )
                                         }
                                         composable(OrynRoutes.SETTINGS) {

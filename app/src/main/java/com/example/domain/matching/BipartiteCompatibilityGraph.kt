@@ -52,7 +52,8 @@ object BipartiteGraphBuilder {
                     femaleToMaleScore = reciprocal.femaleToMaleScore,
                     distanceKm = man.distanceKmTo(woman),
                     reasons = reciprocal.reasons,
-                    scoringVersion = reciprocal.scoringVersion
+                    scoringVersion = reciprocal.scoringVersion,
+                    explanationText = reciprocal.explanationText
                 )
             }
         }

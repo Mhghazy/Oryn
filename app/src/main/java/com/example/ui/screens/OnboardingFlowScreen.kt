@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PhoneNumberFormatter
 import com.example.data.findActivity
 import com.example.domain.catalog.FaithTierSelection
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.PhotoStorySlot
 import com.example.domain.model.UserAccount
@@ -120,7 +121,11 @@ fun OnboardingFlowScreen(
                 practiceCadence = existingProfile.practiceLevel.ifBlank { "Practicing Regularly" },
                 dietaryLiving = existingProfile.dietaryLiving.ifBlank { "Halal / Conscious Dining" },
                 reflectionHabit = existingProfile.reflectionHabit.ifBlank { "Daily prayers & quiet stillness" },
-                customTraditionWriteIn = existingProfile.customFaithWriteIn
+                customTraditionWriteIn = existingProfile.customFaithWriteIn,
+                beliefs = existingProfile.beliefs,
+                religiousPractices = existingProfile.religiousPractices,
+                marriageIntention = existingProfile.marriageIntention,
+                familyExpectations = existingProfile.familyExpectations
             )
         )
     }
@@ -189,7 +194,12 @@ fun OnboardingFlowScreen(
     var maxPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
     var openToAllTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.openToAllTraditions) }
     var acceptedTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.acceptedTraditions) }
+    var requireSameReligion by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameReligion) }
+    var requireSameBranch by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameBranch) }
+    var requireSameSchool by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameSchool) }
+    var acceptUnknownReligiousDetails by remember(hydrationKey) { mutableStateOf(existingAccount.acceptUnknownReligiousDetails) }
     var verifiedOnly by remember(hydrationKey) { mutableStateOf(existingAccount.verifiedMembersOnly) }
+    var datingPreferences by remember(hydrationKey) { mutableStateOf(existingAccount.datingPreferences) }
 
     val defaultPortraitUrl = remember(gender) {
         if (gender.equals("Man", ignoreCase = true)) {
@@ -246,11 +256,16 @@ fun OnboardingFlowScreen(
             targetSubregions = selectedSubregions,
             openToAllTraditions = openToAllTraditions,
             acceptedTraditions = acceptedTraditions,
+            requireSameReligion = requireSameReligion,
+            requireSameBranch = requireSameBranch,
+            requireSameSchool = requireSameSchool,
+            acceptUnknownReligiousDetails = acceptUnknownReligiousDetails,
             verifiedMembersOnly = verifiedOnly,
             latitude = latitude,
             longitude = longitude,
             cityName = cityName,
             neighborhoodName = neighborhoodName,
+            datingPreferences = datingPreferences,
             covenantAccepted = covenantAccepted,
             onboardingComplete = true
         )
@@ -268,6 +283,10 @@ fun OnboardingFlowScreen(
             dietaryLiving = faithSelection.dietaryLiving,
             reflectionHabit = faithSelection.reflectionHabit,
             customFaithWriteIn = faithSelection.customTraditionWriteIn,
+            beliefs = faithSelection.beliefs,
+            religiousPractices = faithSelection.religiousPractices,
+            marriageIntention = faithSelection.marriageIntention,
+            familyExpectations = faithSelection.familyExpectations,
             heightCm = heightCm,
             fitnessRhythm = fitnessRhythm,
             heritage = heritage.trim(),
@@ -601,7 +620,17 @@ fun OnboardingFlowScreen(
                             acceptedTraditions = if (t in acceptedTraditions) acceptedTraditions - t else acceptedTraditions + t
                         },
                         verifiedOnly = verifiedOnly,
-                        onVerifiedOnlyChange = { verifiedOnly = it }
+                        onVerifiedOnlyChange = { verifiedOnly = it },
+                        datingPreferences = datingPreferences,
+                        onDatingPreferencesChange = { datingPreferences = it },
+                        requireSameReligion = requireSameReligion,
+                        onRequireSameReligionChange = { requireSameReligion = it },
+                        requireSameBranch = requireSameBranch,
+                        onRequireSameBranchChange = { requireSameBranch = it },
+                        requireSameSchool = requireSameSchool,
+                        onRequireSameSchoolChange = { requireSameSchool = it },
+                        acceptUnknownReligiousDetails = acceptUnknownReligiousDetails,
+                        onAcceptUnknownReligiousDetailsChange = { acceptUnknownReligiousDetails = it }
                     )
                 }
 

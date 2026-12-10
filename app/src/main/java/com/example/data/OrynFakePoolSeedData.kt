@@ -1,12 +1,16 @@
 package com.example.data
 
 import com.example.domain.catalog.OrynFaithCatalog
+import com.example.domain.model.DatingPreferenceCategory
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.PhotoStorySlot
+import com.example.domain.model.PreferenceCategoryFilter
 import com.example.domain.model.defaultInterestedInForGender
 import com.google.firebase.firestore.FieldValue
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.random.Random
 
 data class FakePoolRecord(
     val profile: DiscoveryProfile,
@@ -15,9 +19,16 @@ data class FakePoolRecord(
     val isSynthetic: Boolean,
     val preferredAgeMin: Int,
     val preferredAgeMax: Int,
-    val preferredMaxDistanceKm: Int
+    val preferredMaxDistanceKm: Int,
+    val datingPreferences: DatingPreferences = profile.datingPreferences
 ) {
     fun toFirestoreMap(createdByUid: String): Map<String, Any> {
+        val obfuscated = com.example.domain.location.LocationPrivacyEngine.obfuscateCoordinates(
+            rawLatitude = profile.latitude,
+            rawLongitude = profile.longitude,
+            saltUserId = profile.userId,
+            locationPrecision = profile.locationPrecision
+        )
         val map = mutableMapOf<String, Any>(
             "userId" to profile.userId,
             "displayName" to profile.displayName.take(60),
@@ -35,8 +46,11 @@ data class FakePoolRecord(
             "education" to profile.education.take(80),
             "cityName" to profile.cityName.take(100),
             "neighborhoodName" to profile.neighborhoodName.take(100),
-            "latitude" to profile.latitude.coerceIn(-90.0, 90.0),
-            "longitude" to profile.longitude.coerceIn(-180.0, 180.0),
+            "latitude" to obfuscated.latitude,
+            "longitude" to obfuscated.longitude,
+            "geohash" to obfuscated.geohash,
+            "locationPrecision" to obfuscated.precision,
+            "mapDiscoveryEnabled" to profile.mapDiscoveryEnabled,
             "lifestyleTags" to profile.lifestyleTags.take(12),
             "promptQuestion" to profile.promptQuestion.take(120),
             "promptAnswer" to profile.promptAnswer.take(400),
@@ -59,6 +73,15 @@ data class FakePoolRecord(
             "preferredAgeMin" to preferredAgeMin.coerceIn(18, 99),
             "preferredAgeMax" to preferredAgeMax.coerceIn(preferredAgeMin.coerceIn(18, 99), 99),
             "preferredMaxDistanceKm" to preferredMaxDistanceKm.coerceIn(5, 500),
+            "datingIntentions" to profile.datingIntentions.take(60),
+            "childrenStatus" to profile.childrenStatus.take(60),
+            "familyPlans" to profile.familyPlans.take(60),
+            "drugs" to profile.drugs.take(40),
+            "smoking" to profile.smoking.take(40),
+            "marijuana" to profile.marijuana.take(40),
+            "drinking" to profile.drinking.take(40),
+            "politics" to profile.politics.take(40),
+            "datingPreferences" to datingPreferences.toFirestoreMap(),
             "createdByUid" to createdByUid,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
@@ -120,7 +143,8 @@ object OrynFakePoolSeedData {
                 isSynthetic = true,
                 preferredAgeMin = 24,
                 preferredAgeMax = 38,
-                preferredMaxDistanceKm = 80
+                preferredMaxDistanceKm = 80,
+                datingPreferences = candidate.datingPreferences
             )
         }
     }
@@ -297,6 +321,53 @@ object OrynFakePoolSeedData {
             "Architect", "Product Designer", "Pediatric Physician", "Environmental Economist",
             "Civil Engineer", "Literature Educator", "Urban Researcher", "Clinical Pharmacist"
         )
+        val educations = listOf(
+            "Master's Degree", "Bachelor's Degree", "MSc Architecture", "PhD Research Fellow",
+            "BSc Computer Science", "MBA Finance", "High school diploma", "BA Literature"
+        )
+        val rng = Random((batchId + ":" + userId).hashCode())
+        val heightCm = if (gender == "Man") {
+            rng.nextInt(168, 195)
+        } else {
+            rng.nextInt(154, 180)
+        }
+        val education = when (scenario) {
+            "high_compatibility" -> "Master's Degree"
+            else -> educations[rng.nextInt(educations.size)]
+        }
+
+        val intentionsOptions = DatingPreferenceCategory.DATING_INTENTIONS.options
+        val datingIntentions = when (scenario) {
+            "high_compatibility" -> if (idx % 2 == 0) "Life partner" else "Long-term relationship"
+            "incompatible_relationship_goals" -> if (idx % 2 == 0) "Short-term fun" else "Figuring out my dating goals"
+            else -> intentionsOptions[rng.nextInt(intentionsOptions.size)]
+        }
+        val childrenStatus = if (age >= 36 && rng.nextInt(100) < 32) {
+            "Have children"
+        } else {
+            "Don't have children"
+        }
+        val familyPlansOptions = DatingPreferenceCategory.FAMILY_PLANS.options
+        val familyPlans = when (scenario) {
+            "high_compatibility" -> if (idx % 2 == 0) "Want children" else "Open to children"
+            else -> familyPlansOptions[rng.nextInt(familyPlansOptions.size)]
+        }
+        val drugs = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(82, 15, 3))
+        val smoking = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(75, 18, 7))
+        val marijuana = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(68, 24, 8))
+        val drinking = when (scenario) {
+            "high_compatibility" -> if (rng.nextInt(100) < 80) "No" else "Sometimes"
+            else -> pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(42, 46, 12))
+        }
+        val politicsOptions = DatingPreferenceCategory.POLITICS.options
+        val politics = politicsOptions[rng.nextInt(politicsOptions.size)]
+
+        val generatedDatingPrefs = generateRandomDatingPreferences(
+            rng = rng,
+            gender = gender,
+            scenario = scenario
+        )
+
         val primaryPhoto = if (gender == "Man") {
             if (idx % 2 == 0) "drawable://img_omar_portrait" else "drawable://img_daniel_portrait"
         } else {
@@ -321,8 +392,9 @@ object OrynFakePoolSeedData {
             schoolOfThought = school,
             practiceLevel = practice,
             dietaryLiving = dietary,
+            heightCm = heightCm,
             occupation = occupations[idx % occupations.size],
-            education = "Graduate Degree",
+            education = education,
             cityName = city,
             neighborhoodName = hood,
             latitude = lat,
@@ -338,7 +410,16 @@ object OrynFakePoolSeedData {
             phoneVerified = false,
             photoVerified = false,
             idVerified = false,
-            discoverable = true
+            discoverable = true,
+            datingIntentions = datingIntentions,
+            childrenStatus = childrenStatus,
+            familyPlans = familyPlans,
+            drugs = drugs,
+            smoking = smoking,
+            marijuana = marijuana,
+            drinking = drinking,
+            politics = politics,
+            datingPreferences = generatedDatingPrefs
         )
 
         return FakePoolRecord(
@@ -348,7 +429,99 @@ object OrynFakePoolSeedData {
             isSynthetic = true,
             preferredAgeMin = prefMin,
             preferredAgeMax = prefMax,
-            preferredMaxDistanceKm = prefDist
+            preferredMaxDistanceKm = prefDist,
+            datingPreferences = generatedDatingPrefs
+        )
+    }
+
+    private fun pickWeighted(rng: Random, options: List<String>, weights: IntArray): String {
+        val total = weights.sum().coerceAtLeast(1)
+        var roll = rng.nextInt(total)
+        for (i in options.indices) {
+            roll -= weights[i]
+            if (roll < 0) return options[i]
+        }
+        return options.first()
+    }
+
+    fun generateRandomDatingPreferences(
+        rng: Random,
+        gender: String,
+        scenario: String = "general_pool"
+    ): DatingPreferences {
+        val heightOpen = rng.nextInt(100) < 35
+        val (hMin, hMax) = if (heightOpen) {
+            DatingPreferences.DEFAULT_MIN_HEIGHT_CM to DatingPreferences.DEFAULT_MAX_HEIGHT_CM
+        } else if (gender == "Woman") {
+            val min = rng.nextInt(168, 180)
+            val max = (min + rng.nextInt(14, 28)).coerceAtMost(DatingPreferences.DEFAULT_MAX_HEIGHT_CM)
+            min to max
+        } else {
+            val min = rng.nextInt(152, 165)
+            val max = (min + rng.nextInt(14, 24)).coerceAtMost(DatingPreferences.DEFAULT_MAX_HEIGHT_CM)
+            min to max
+        }
+
+        fun randomFilter(
+            category: DatingPreferenceCategory,
+            openChancePercent: Int = 30,
+            maxSelect: Int = 2,
+            dealbreakerChancePercent: Int = 35
+        ): PreferenceCategoryFilter {
+            if (rng.nextInt(100) < openChancePercent) {
+                return PreferenceCategoryFilter(selectedValues = emptyList(), dealbreaker = false)
+            }
+            val pool = category.options
+            val count = rng.nextInt(1, maxSelect.coerceAtMost(pool.size) + 1)
+            val picked = pool.shuffled(rng).take(count)
+            return PreferenceCategoryFilter(
+                selectedValues = picked,
+                dealbreaker = picked.isNotEmpty() && rng.nextInt(100) < dealbreakerChancePercent
+            )
+        }
+
+        val intentionsFilter = when (scenario) {
+            "high_compatibility" -> PreferenceCategoryFilter(
+                selectedValues = listOf("Life partner", "Long-term relationship"),
+                dealbreaker = true
+            )
+            "incompatible_relationship_goals" -> PreferenceCategoryFilter(
+                selectedValues = listOf("Short-term fun", "Figuring out my dating goals"),
+                dealbreaker = false
+            )
+            else -> randomFilter(DatingPreferenceCategory.DATING_INTENTIONS, openChancePercent = 20, maxSelect = 2, dealbreakerChancePercent = 45)
+        }
+
+        val familyFilter = when (scenario) {
+            "high_compatibility" -> PreferenceCategoryFilter(
+                selectedValues = listOf("Want children", "Open to children"),
+                dealbreaker = false
+            )
+            else -> randomFilter(DatingPreferenceCategory.FAMILY_PLANS, openChancePercent = 25, maxSelect = 2, dealbreakerChancePercent = 35)
+        }
+
+        return DatingPreferences(
+            heightOpenToAll = heightOpen,
+            heightMinCm = hMin,
+            heightMaxCm = hMax,
+            heightDealbreaker = !heightOpen && rng.nextInt(100) < 30,
+            datingIntentions = intentionsFilter,
+            children = randomFilter(DatingPreferenceCategory.CHILDREN, openChancePercent = 35, maxSelect = 1, dealbreakerChancePercent = 30),
+            familyPlans = familyFilter,
+            drugs = if (rng.nextInt(100) < 65) {
+                PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = rng.nextInt(100) < 55)
+            } else {
+                randomFilter(DatingPreferenceCategory.DRUGS, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = 25)
+            },
+            smoking = if (rng.nextInt(100) < 60) {
+                PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = rng.nextInt(100) < 45)
+            } else {
+                randomFilter(DatingPreferenceCategory.SMOKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = 25)
+            },
+            marijuana = randomFilter(DatingPreferenceCategory.MARIJUANA, openChancePercent = 45, maxSelect = 2, dealbreakerChancePercent = 25),
+            drinking = randomFilter(DatingPreferenceCategory.DRINKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = 30),
+            politics = randomFilter(DatingPreferenceCategory.POLITICS, openChancePercent = 45, maxSelect = 2, dealbreakerChancePercent = 20),
+            education = randomFilter(DatingPreferenceCategory.EDUCATION, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = 25)
         )
     }
 }

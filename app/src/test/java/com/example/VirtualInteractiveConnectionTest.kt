@@ -186,4 +186,54 @@ class VirtualInteractiveConnectionTest {
         } as UiState.Success).data
         assertTrue(afterReturnBundle.candidates.any { it.userId == firstCandidate.userId })
     }
+
+    @Test
+    fun `rapid chat messages have unique ids, unread clears on open, and call invite acceptance persists`() = runTest {
+        val vm = createLocalMayaViewModel()
+        val initialMatches = (vm.matchesState.first { it is UiState.Success } as UiState.Success).data
+        val omarMatch = initialMatches.first { it.id == "demo_match_maya_omar" }
+        val sorayaMatch = initialMatches.first { it.id == "demo_match_soraya" }
+
+        assertEquals(1, omarMatch.unreadCount)
+        assertNotNull(vm.partnerProfileFor(omarMatch.partnerUid(vm.currentUserId)))
+
+        vm.openMatchChat(omarMatch.id)
+        val afterOpen = (vm.matchesState.first { it is UiState.Success } as UiState.Success)
+            .data.first { it.id == omarMatch.id }
+        assertEquals(0, afterOpen.unreadCount)
+
+        // Rapid consecutive sends must produce distinct message IDs for LazyColumn key uniqueness
+        vm.sendChatMessage(afterOpen, "First rapid note", responseDelayMs = 0L)
+        vm.sendChatMessage(afterOpen, "Second rapid note", responseDelayMs = 0L)
+        vm.sendChatMessage(afterOpen, "Third rapid note", responseDelayMs = 0L)
+
+        val omarMessages = (vm.activeMessagesState.first {
+            it is UiState.Success && it.data.size >= 6
+        } as UiState.Success).data
+        assertEquals(omarMessages.size, omarMessages.map { it.id }.distinct().size)
+
+        // Accepting Soraya's call invite marks the message accepted and blocks sending after kind closure
+        vm.openMatchChat(sorayaMatch.id)
+        val sorayaInitial = (vm.activeMessagesState.first {
+            it is UiState.Success && it.data.any { m -> m.messageType == "call_invite" }
+        } as UiState.Success).data
+        val callInvite = sorayaInitial.first { it.messageType == "call_invite" }
+        assertFalse(callInvite.callAccepted)
+
+        vm.acceptCallInvite(sorayaMatch, callInvite, responseDelayMs = 0L)
+        val sorayaAfterAccept = (vm.activeMessagesState.first {
+            it is UiState.Success && it.data.size >= 3
+        } as UiState.Success).data
+        assertTrue(sorayaAfterAccept.first { it.id == callInvite.id }.callAccepted)
+        assertTrue(callInvite.id in vm.acceptedCallMessageIds.value)
+
+        vm.closeMatchWithKindness(sorayaMatch, "Wishing you all peace.")
+        val closedSoraya = (vm.matchesState.first { it is UiState.Success } as UiState.Success)
+            .data.first { it.id == sorayaMatch.id }
+        assertTrue(closedSoraya.closedWithKindness)
+        val countBeforeBlockedSend = (vm.activeMessagesState.first { it is UiState.Success } as UiState.Success).data.size
+        vm.sendChatMessage(closedSoraya, "Should be blocked", responseDelayMs = 0L)
+        val countAfterBlockedSend = (vm.activeMessagesState.first { it is UiState.Success } as UiState.Success).data.size
+        assertEquals(countBeforeBlockedSend, countAfterBlockedSend)
+    }
 }

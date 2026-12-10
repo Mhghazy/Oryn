@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,10 +90,13 @@ import com.example.BuildConfig
 import com.example.debug.SyntheticDiscoverBridge
 import com.example.domain.CompatibilityEvaluation
 import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.location.LocationPrivacyEngine
 import com.example.domain.model.DemoPersona
+import com.example.domain.model.DiscoverViewMode
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.PhotoStorySlot
 import com.example.domain.model.UiState
+import com.example.ui.components.CandidateDatingPreferencesCard
 import com.example.ui.components.DiscoverAllMatchRowCard
 import com.example.ui.components.DiscoverVirtualMatchBar
 import com.example.ui.components.OrynEditorialCard
@@ -118,6 +122,7 @@ import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.DiscoverFeedBundle
 import com.example.ui.viewmodel.OrynViewModel
 import com.example.ui.viewmodel.VirtualDiscoverPerspective
+import com.oryn.app.core.util.Haversine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -135,13 +140,21 @@ fun DiscoverScreen(
     onOpenPreferences: () -> Unit,
     onOpenMatchChat: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val state by viewModel.discoverBundleState.collectAsStateWithLifecycle()
     val discoverHistory by viewModel.discoverHistory.collectAsStateWithLifecycle()
     val isSyncingFakePool by viewModel.isSyncingFakePool.collectAsStateWithLifecycle()
+
     var replyContext by remember { mutableStateOf<NoteReplyContext?>(null) }
     var noteDraft by remember { mutableStateOf("") }
-    var showAllMatchesList by remember {
-        mutableStateOf(!viewModel.isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE))
+    var viewMode by remember {
+        mutableStateOf(
+            if (!viewModel.isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)) {
+                DiscoverViewMode.LIST
+            } else {
+                DiscoverViewMode.DECK
+            }
+        )
     }
     var selectedCandidateId by remember { mutableStateOf<String?>(null) }
     var quickListPhotoViewerProfile by remember { mutableStateOf<DiscoveryProfile?>(null) }
@@ -180,7 +193,7 @@ fun DiscoverScreen(
                         onClick = {
                             viewModel.returnToLastProfile(activeBundle.account.passedUids) { restoredId ->
                                 selectedCandidateId = restoredId
-                                showAllMatchesList = false
+                                viewMode = DiscoverViewMode.DECK
                             }
                         },
                         modifier = Modifier
@@ -262,12 +275,12 @@ fun DiscoverScreen(
 
                 DiscoverVirtualMatchBar(
                     bundle = bundle,
-                    showAllMatchesList = showAllMatchesList,
+                    viewMode = viewMode,
                     showDebugControls = isDebugVirtualBarVisible,
                     isSyncingFakePool = isSyncingFakePool,
-                    onToggleViewMode = { allMode ->
-                        showAllMatchesList = allMode
-                        if (allMode) selectedCandidateId = null
+                    onSelectViewMode = { nextMode ->
+                        viewMode = nextMode
+                        if (nextMode != DiscoverViewMode.DECK) selectedCandidateId = null
                     },
                     onSelectPerspective = { perspective ->
                         selectedCandidateId = null
@@ -325,7 +338,7 @@ fun DiscoverScreen(
                                         onClick = {
                                             viewModel.returnToLastProfile(bundle.account.passedUids) { restoredId ->
                                                 selectedCandidateId = restoredId
-                                                showAllMatchesList = false
+                                                viewMode = DiscoverViewMode.DECK
                                             }
                                         },
                                         modifier = Modifier
@@ -342,7 +355,7 @@ fun DiscoverScreen(
                             }
                         }
                     }
-                } else if (showAllMatchesList) {
+                } else if (viewMode == DiscoverViewMode.LIST) {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -386,7 +399,7 @@ fun DiscoverScreen(
                                 connectActionLabel = rowConnectLabel,
                                 onOpenFullCard = {
                                     selectedCandidateId = item.userId
-                                    showAllMatchesList = false
+                                    viewMode = DiscoverViewMode.DECK
                                 },
                                 onOpenPhotos = {
                                     quickListPhotoViewerProfile = item
@@ -448,7 +461,7 @@ fun DiscoverScreen(
                     if (selectedCandidateId != null) {
                         BackHandler {
                             selectedCandidateId = null
-                            showAllMatchesList = true
+                            viewMode = DiscoverViewMode.LIST
                         }
                     }
 
@@ -469,7 +482,7 @@ fun DiscoverScreen(
                                         .clip(RoundedCornerShape(14.dp))
                                         .clickable {
                                             selectedCandidateId = null
-                                            showAllMatchesList = true
+                                            viewMode = DiscoverViewMode.LIST
                                         }
                                         .testTag("discover_back_to_all_matches")
                                 ) {
@@ -1040,12 +1053,13 @@ fun DiscoveryProfileCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        val locationText = buildString {
-                            if (profile.neighborhoodName.isNotBlank()) append("${profile.neighborhoodName}, ")
-                            append("${profile.cityName} • ~$distanceKm km privacy halo")
-                        }
+                        val maskedPlace = LocationPrivacyEngine.displayNeighborhoodFor(profile)
+                        val fuzzyDist = Haversine.approximateDistanceLabel(
+                            distanceKm.toDouble(),
+                            profile.locationPrecision
+                        )
                         Text(
-                            text = locationText,
+                            text = "$maskedPlace • $fuzzyDist",
                             style = MaterialTheme.typography.bodyMedium,
                             color = OrynUmber
                         )
@@ -1089,21 +1103,54 @@ fun DiscoveryProfileCard(
         }
 
         // Why Oryn Suggested This Introduction
-        if (evaluation != null && evaluation.reasons.isNotEmpty()) {
+        if (evaluation != null && (evaluation.reasons.isNotEmpty() || evaluation.explanationText.isNotBlank())) {
             OrynEditorialCard(containerColor = OrynSageSoft, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "COMPATIBILITY SIGNALS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OrynSage
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "COMPATIBILITY SIGNALS • ${evaluation.scorePercent}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynSage,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = evaluation.scoringVersion,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OrynUmber
+                        )
+                    }
+                    if (evaluation.explanationText.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = evaluation.explanationText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OrynInk
+                        )
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        evaluation.reasons.forEach { reason ->
-                            OrynTagPill(text = reason, containerColor = OrynCream, contentColor = OrynSage)
+                        OrynTagPill(text = "Tradition ${evaluation.religionScore}%", containerColor = OrynAlabaster, contentColor = OrynEspresso)
+                        OrynTagPill(text = "Branch ${evaluation.branchScore}%", containerColor = OrynAlabaster, contentColor = OrynEspresso)
+                        OrynTagPill(text = "Practice ${evaluation.practiceScore}%", containerColor = OrynAlabaster, contentColor = OrynEspresso)
+                        OrynTagPill(text = "Semantic ${evaluation.semanticSimilarityScore}%", containerColor = OrynAlabaster, contentColor = OrynEspresso)
+                        OrynTagPill(text = "Profile ${evaluation.dataCompletenessScore}%", containerColor = OrynAlabaster, contentColor = OrynEspresso)
+                    }
+                    if (evaluation.reasons.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            evaluation.reasons.forEach { reason ->
+                                OrynTagPill(text = reason, containerColor = OrynCream, contentColor = OrynSage)
+                            }
                         }
                     }
                 }
@@ -1183,6 +1230,8 @@ fun DiscoveryProfileCard(
                 }
             }
         }
+
+        CandidateDatingPreferencesCard(profile = profile)
 
         // Primary Prompt Card + Direct Reply Pill
         if (profile.promptAnswer.isNotBlank()) {

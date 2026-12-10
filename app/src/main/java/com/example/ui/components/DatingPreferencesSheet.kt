@@ -1,0 +1,815 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.domain.model.DatingPreferenceCategory
+import com.example.domain.model.DatingPreferences
+import com.example.domain.model.DiscoveryProfile
+import com.example.ui.theme.OrynAlabaster
+import com.example.ui.theme.OrynCream
+import com.example.ui.theme.OrynEspresso
+import com.example.ui.theme.OrynInk
+import com.example.ui.theme.OrynLinen
+import com.example.ui.theme.OrynMutedTaupe
+import com.example.ui.theme.OrynOutline
+import com.example.ui.theme.OrynSand
+import com.example.ui.theme.OrynSurfacePure
+import com.example.ui.theme.OrynTerracotta
+import com.example.ui.theme.OrynTerracottaSoft
+import com.example.ui.theme.OrynUmber
+import kotlin.math.roundToInt
+
+@Composable
+fun DatingPreferencesSummaryCard(
+    preferences: DatingPreferences,
+    onOpenPreferences: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "open_dating_preferences_button"
+) {
+    val activeSummary = remember(preferences) {
+        val activeLabels = DatingPreferenceCategory.entries.mapNotNull { cat ->
+            val summary = preferences.summaryFor(cat)
+            if (summary != "Open to all") "${cat.title}: $summary" else null
+        }
+        if (activeLabels.isEmpty()) {
+            "Height, intentions, family, lifestyle & education • Open to all"
+        } else {
+            activeLabels.take(2).joinToString(" • ") +
+                if (activeLabels.size > 2) " (+${activeLabels.size - 2} more)" else ""
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = OrynSurfacePure,
+        border = BorderStroke(1.dp, OrynOutline),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenPreferences)
+            .minimumInteractiveComponentSize()
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = OrynLinen,
+                    border = BorderStroke(1.dp, OrynOutline),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            tint = OrynTerracotta,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Dating preferences",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OrynInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val dealbreakers = preferences.dealbreakerCount()
+                        if (dealbreakers > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = OrynTerracottaSoft
+                            ) {
+                                Text(
+                                    text = "$dealbreakers dealbreaker${if (dealbreakers == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OrynTerracotta,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = activeSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynUmber,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = "Edit dating preferences",
+                tint = OrynMutedTaupe
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatingPreferencesModalSheet(
+    initialPreferences: DatingPreferences,
+    isSaving: Boolean = false,
+    onDismiss: () -> Unit,
+    onSavePreferences: (DatingPreferences) -> Unit
+) {
+    var draftPreferences by remember(initialPreferences) { mutableStateOf(initialPreferences) }
+    var editingCategory by remember { mutableStateOf<DatingPreferenceCategory?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OrynSurfacePure,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 720.dp)
+                .navigationBarsPadding()
+        ) {
+            // Top bar matching "× Dating preferences" screenshot
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(OrynSurfacePure)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dating_preferences_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close dating preferences",
+                            tint = OrynInk
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Dating preferences",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 20.sp
+                        ),
+                        color = OrynInk
+                    )
+                }
+
+                if (draftPreferences.configuredCount() > 0) {
+                    TextButton(
+                        onClick = { draftPreferences = DatingPreferences() },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dating_preferences_reset_button")
+                    ) {
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = OrynTerracotta
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = OrynOutline.copy(alpha = 0.75f))
+
+            // 10 clean divided preference rows matching reference screenshot
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                DatingPreferenceCategory.entries.forEachIndexed { index, category ->
+                    val summary = draftPreferences.summaryFor(category)
+                    val isDealbreaker = draftPreferences.isDealbreaker(category)
+                    DatingPreferenceRow(
+                        category = category,
+                        summary = summary,
+                        isDealbreaker = isDealbreaker,
+                        onOpenEditor = { editingCategory = category },
+                        onToggleDealbreaker = {
+                            draftPreferences = draftPreferences.withDealbreakerToggled(category)
+                        }
+                    )
+                    if (index < DatingPreferenceCategory.entries.lastIndex) {
+                        HorizontalDivider(
+                            color = OrynOutline.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = OrynOutline)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(OrynCream)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = draftPreferences.compactSummaryLabel(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OrynUmber
+                )
+                OrynPrimaryButton(
+                    text = "Save Dating Preferences",
+                    isLoading = isSaving,
+                    leadingIcon = Icons.Filled.Check,
+                    onClick = {
+                        onSavePreferences(draftPreferences)
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dating_preferences_save_button")
+                )
+            }
+        }
+    }
+
+    val activeCategory = editingCategory
+    if (activeCategory != null) {
+        if (activeCategory == DatingPreferenceCategory.HEIGHT) {
+            HeightPreferencePickerSheet(
+                preferences = draftPreferences,
+                onDismiss = { editingCategory = null },
+                onApply = { openToAll, minCm, maxCm, dealbreaker ->
+                    draftPreferences = draftPreferences.withHeightUpdated(
+                        openToAll = openToAll,
+                        minCm = minCm,
+                        maxCm = maxCm,
+                        dealbreaker = dealbreaker
+                    )
+                    editingCategory = null
+                }
+            )
+        } else {
+            val currentFilter = draftPreferences.filterFor(activeCategory)
+            CategoryPreferencePickerSheet(
+                category = activeCategory,
+                initialSelected = currentFilter.selectedValues,
+                initialDealbreaker = currentFilter.dealbreaker,
+                onDismiss = { editingCategory = null },
+                onApply = { selected, dealbreaker ->
+                    draftPreferences = draftPreferences.withCategoryUpdated(
+                        category = activeCategory,
+                        selectedValues = selected,
+                        dealbreaker = dealbreaker
+                    )
+                    editingCategory = null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DatingPreferenceRow(
+    category: DatingPreferenceCategory,
+    summary: String,
+    isDealbreaker: Boolean,
+    onOpenEditor: () -> Unit,
+    onToggleDealbreaker: () -> Unit
+) {
+    val isCustomized = summary != "Open to all"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenEditor)
+            .minimumInteractiveComponentSize()
+            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp)
+            .testTag("dating_pref_row_${category.key}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        ) {
+            Text(
+                text = category.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp
+                ),
+                color = OrynInk
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isCustomized) OrynTerracotta else OrynMutedTaupe,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (isDealbreaker) OrynTerracottaSoft else androidx.compose.ui.graphics.Color.Transparent,
+            border = if (isDealbreaker) BorderStroke(1.dp, OrynTerracotta.copy(alpha = 0.45f)) else null,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onToggleDealbreaker)
+                .minimumInteractiveComponentSize()
+                .testTag("dating_pref_dealbreaker_${category.key}")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = if (isDealbreaker) "Dealbreaker" else "Flexible",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (isDealbreaker) FontWeight.SemiBold else FontWeight.Normal
+                    ),
+                    color = if (isDealbreaker) OrynTerracotta else OrynMutedTaupe
+                )
+                Icon(
+                    imageVector = if (isDealbreaker) Icons.Filled.Lock else Icons.Outlined.LockOpen,
+                    contentDescription = if (isDealbreaker) {
+                        "${category.title} marked as dealbreaker"
+                    } else {
+                        "${category.title} marked as flexible"
+                    },
+                    tint = if (isDealbreaker) OrynTerracotta else OrynMutedTaupe,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HeightPreferencePickerSheet(
+    preferences: DatingPreferences,
+    onDismiss: () -> Unit,
+    onApply: (openToAll: Boolean, minCm: Int, maxCm: Int, dealbreaker: Boolean) -> Unit
+) {
+    var openToAll by remember(preferences) { mutableStateOf(preferences.heightOpenToAll) }
+    var minSlider by remember(preferences) { mutableFloatStateOf(preferences.heightMinCm.toFloat()) }
+    var maxSlider by remember(preferences) { mutableFloatStateOf(preferences.heightMaxCm.toFloat()) }
+    var dealbreaker by remember(preferences) { mutableStateOf(preferences.heightDealbreaker) }
+
+    val minCm = minSlider.roundToInt().coerceIn(
+        DatingPreferences.DEFAULT_MIN_HEIGHT_CM,
+        DatingPreferences.DEFAULT_MAX_HEIGHT_CM
+    )
+    val maxCm = maxSlider.roundToInt().coerceIn(minCm, DatingPreferences.DEFAULT_MAX_HEIGHT_CM)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OrynCream
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Height",
+                style = MaterialTheme.typography.headlineSmall,
+                color = OrynInk
+            )
+            Text(
+                text = "Select a height window or stay open to everyone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OrynAlabaster,
+                border = BorderStroke(1.dp, OrynOutline)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Open to all", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Text("Do not filter matches by height", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                    }
+                    Switch(
+                        checked = openToAll,
+                        onCheckedChange = { openToAll = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+                    )
+                }
+            }
+
+            if (!openToAll) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OrynLinen,
+                    border = BorderStroke(1.dp, OrynOutline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Preferred range", style = MaterialTheme.typography.labelLarge, color = OrynInk)
+                            Text(
+                                text = "${DatingPreferences.formatHeightFeetInches(minCm)} – ${DatingPreferences.formatHeightFeetInches(maxCm)} ($minCm–$maxCm cm)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = OrynTerracotta
+                            )
+                        }
+                        RangeSlider(
+                            value = minSlider..maxSlider,
+                            onValueChange = { range ->
+                                minSlider = range.start
+                                maxSlider = range.endInclusive
+                            },
+                            valueRange = DatingPreferences.DEFAULT_MIN_HEIGHT_CM.toFloat()..DatingPreferences.DEFAULT_MAX_HEIGHT_CM.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = OrynEspresso,
+                                activeTrackColor = OrynTerracotta,
+                                inactiveTrackColor = OrynSand
+                            )
+                        )
+                    }
+                }
+            }
+
+            DealbreakerToggleCard(
+                checked = dealbreaker,
+                onCheckedChange = { dealbreaker = it }
+            )
+
+            OrynPrimaryButton(
+                text = "Done",
+                leadingIcon = Icons.Filled.Check,
+                onClick = { onApply(openToAll, minCm, maxCm, dealbreaker) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("height_pref_done_button")
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryPreferencePickerSheet(
+    category: DatingPreferenceCategory,
+    initialSelected: List<String>,
+    initialDealbreaker: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (selectedValues: List<String>, dealbreaker: Boolean) -> Unit
+) {
+    var selectedValues by remember(category, initialSelected) { mutableStateOf(initialSelected) }
+    var dealbreaker by remember(category, initialDealbreaker) { mutableStateOf(initialDealbreaker) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OrynCream
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = category.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = OrynInk
+            )
+            Text(
+                text = category.subtitleHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OrynSelectableChip(
+                    label = "Open to all",
+                    selected = selectedValues.isEmpty(),
+                    onClick = { selectedValues = emptyList() },
+                    modifier = Modifier.testTag("pref_option_open_to_all_${category.key}")
+                )
+                category.options.forEach { option ->
+                    val isSelected = option in selectedValues
+                    OrynSelectableChip(
+                        label = option,
+                        selected = isSelected,
+                        onClick = {
+                            selectedValues = if (isSelected) {
+                                selectedValues - option
+                            } else {
+                                selectedValues + option
+                            }
+                        },
+                        modifier = Modifier.testTag("pref_option_${category.key}_${option.lowercase().replace(' ', '_')}")
+                    )
+                }
+            }
+
+            DealbreakerToggleCard(
+                checked = dealbreaker,
+                onCheckedChange = { dealbreaker = it }
+            )
+
+            OrynPrimaryButton(
+                text = "Done",
+                leadingIcon = Icons.Filled.Check,
+                onClick = { onApply(selectedValues, dealbreaker) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pref_done_${category.key}")
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun DealbreakerToggleCard(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (checked) OrynTerracottaSoft else OrynLinen,
+        border = BorderStroke(1.dp, if (checked) OrynTerracotta.copy(alpha = 0.45f) else OrynOutline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (checked) Icons.Filled.Lock else Icons.Outlined.LockOpen,
+                    contentDescription = null,
+                    tint = if (checked) OrynTerracotta else OrynUmber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = if (checked) "Dealbreaker enabled" else "Flexible preference",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = OrynInk
+                    )
+                    Text(
+                        text = "Strictly exclude profiles that don't match when enabled.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynUmber
+                    )
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = OrynCream,
+                    checkedTrackColor = OrynTerracotta
+                )
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CandidateDatingPreferencesCard(
+    profile: DiscoveryProfile,
+    modifier: Modifier = Modifier
+) {
+    val personalTraits = remember(profile) {
+        buildList {
+            if (profile.datingIntentions.isNotBlank()) add("Intentions: ${profile.datingIntentions}")
+            if (profile.childrenStatus.isNotBlank()) add(profile.childrenStatus)
+            if (profile.familyPlans.isNotBlank()) add("Family: ${profile.familyPlans}")
+            if (profile.drinking.isNotBlank()) add("Drinking: ${profile.drinking}")
+            if (profile.smoking.isNotBlank()) add("Smoking: ${profile.smoking}")
+            if (profile.marijuana.isNotBlank()) add("Marijuana: ${profile.marijuana}")
+            if (profile.drugs.isNotBlank()) add("Drugs: ${profile.drugs}")
+            if (profile.politics.isNotBlank()) add("Politics: ${profile.politics}")
+        }
+    }
+    val prefs = profile.datingPreferences
+    val activePrefs = remember(prefs) {
+        DatingPreferenceCategory.entries.mapNotNull { category ->
+            val summary = prefs.summaryFor(category)
+            val isDealbreaker = prefs.isDealbreaker(category)
+            if (summary != "Open to all" || isDealbreaker) {
+                Triple(category, summary, isDealbreaker)
+            } else {
+                null
+            }
+        }
+    }
+
+    if (personalTraits.isEmpty() && activePrefs.isEmpty()) return
+
+    OrynEditorialCard(
+        containerColor = OrynLinen,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("candidate_dating_preferences_card_${profile.userId}")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (personalTraits.isNotEmpty()) {
+                Text(
+                    text = "DATING DETAILS & LIFESTYLE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OrynTerracotta
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    personalTraits.forEach { trait ->
+                        OrynTagPill(text = trait, containerColor = OrynAlabaster)
+                    }
+                }
+            }
+
+            if (activePrefs.isNotEmpty()) {
+                if (personalTraits.isNotEmpty()) {
+                    HorizontalDivider(color = OrynOutline.copy(alpha = 0.55f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${profile.displayName.uppercase()}'S DATING PREFERENCES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynTerracotta
+                    )
+                    Text(
+                        text = prefs.compactSummaryLabel(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynUmber
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    activePrefs.forEach { (category, summary, isDealbreaker) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = category.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OrynInk,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OrynUmber,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isDealbreaker) OrynTerracottaSoft else OrynAlabaster,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isDealbreaker) OrynTerracotta.copy(alpha = 0.45f) else OrynOutline
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDealbreaker) Icons.Filled.Lock else Icons.Outlined.LockOpen,
+                                        contentDescription = null,
+                                        tint = if (isDealbreaker) OrynTerracotta else OrynUmber,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = if (isDealbreaker) "Dealbreaker" else "Flexible",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isDealbreaker) OrynTerracotta else OrynUmber
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

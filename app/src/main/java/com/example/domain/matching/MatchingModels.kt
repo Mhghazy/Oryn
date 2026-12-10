@@ -1,5 +1,8 @@
 package com.example.domain.matching
 
+import com.example.domain.matching.ontology.ConceptCategory
+import com.example.domain.matching.ontology.ReligiousOntologyRegistry
+import com.example.domain.matching.semantic.SemanticEmbeddingMatcher
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
 import kotlin.math.atan2
@@ -35,7 +38,11 @@ enum class DimensionId {
     SHARED_INTERESTS,
     LIFE_CHAPTER,
     GEOGRAPHIC_PROXIMITY,
-    BACKGROUND_DEPTH
+    BACKGROUND_DEPTH,
+    SEMANTIC_IDENTITY,
+    BELIEFS_VALUES,
+    FAMILY_EXPECTATIONS,
+    RELATIONSHIP_GOALS
 }
 
 data class DimensionSpec(
@@ -59,17 +66,25 @@ data class EligibilityPolicy(
     val enforceVerifiedMemberGate: Boolean = true,
     val enforceDiscoverableAndActive: Boolean = true,
     val enforceSafetyBlocks: Boolean = true,
-    val enforceLifeChapterDealbreaker: Boolean = false
+    val enforceLifeChapterDealbreaker: Boolean = false,
+    val enforceDatingPreferenceDealbreakers: Boolean = true,
+    val enforceRejectedReligiousFilters: Boolean = true,
+    val enforceSameReligionBranchSchool: Boolean = true,
+    val enforceRequiredBeliefsAndPractices: Boolean = true,
+    val enforceMarriageIntentionConstraint: Boolean = true,
+    val minCompletenessThreshold: Double = 0.0
 )
 
 data class ScoringConfiguration(
-    val version: String = "oryn.bipartite.v2",
+    val version: String = "oryn.hybrid.v3",
     val dimensionSpecs: List<DimensionSpec> = defaultDimensions(),
     val aggregationMode: ReciprocalAggregationMode = ReciprocalAggregationMode.GEOMETRIC_MEAN,
     val asymmetricAlpha: Double = 0.5,
     val missingDataPolicy: MissingDataPolicy = MissingDataPolicy.NEUTRAL_CONFIDENCE,
     val distanceScaleKm: Double = 60.0,
-    val eligibilityPolicy: EligibilityPolicy = EligibilityPolicy()
+    val eligibilityPolicy: EligibilityPolicy = EligibilityPolicy(),
+    val ontologyVersion: String = ReligiousOntologyRegistry.defaultRegistry.version,
+    val embeddingModelId: String = SemanticEmbeddingMatcher.defaultMatcher.provider.modelId
 ) {
     init {
         require(dimensionSpecs.isNotEmpty()) { "ScoringConfiguration must define at least one dimension." }
@@ -92,14 +107,39 @@ data class ScoringConfiguration(
         return dimensionSpecs.associate { it.id to (it.weight / total) }
     }
 
+    fun withUserWeights(overrides: Map<String, Double>): ScoringConfiguration {
+        if (overrides.isEmpty()) return this
+        val mapped = dimensionSpecs.map { spec ->
+            val override = overrides[spec.id.name] ?: overrides[spec.id.name.lowercase()]
+            if (override != null && override.isFinite() && override >= 0.0) {
+                spec.copy(weight = override)
+            } else {
+                spec
+            }
+        }
+        val sum = mapped.sumOf { it.weight }
+        return if (sum > 0.0) copy(dimensionSpecs = mapped) else this
+    }
+
     companion object {
         fun defaultDimensions(): List<DimensionSpec> = listOf(
             DimensionSpec(DimensionId.FAITH_ALIGN, "Worldview & Tradition", 0.30),
             DimensionSpec(DimensionId.PRACTICE_LIFESTYLE, "Practice & Daily Rhythm", 0.20),
-            DimensionSpec(DimensionId.SHARED_INTERESTS, "Shared Values & Interests", 0.20),
-            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.12),
-            DimensionSpec(DimensionId.LIFE_CHAPTER, "Life Chapter", 0.10),
-            DimensionSpec(DimensionId.BACKGROUND_DEPTH, "Background & Profile Depth", 0.08)
+            DimensionSpec(DimensionId.SHARED_INTERESTS, "Shared Values & Interests", 0.14),
+            DimensionSpec(DimensionId.SEMANTIC_IDENTITY, "Multilingual Semantic Resonance", 0.12),
+            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.10),
+            DimensionSpec(DimensionId.LIFE_CHAPTER, "Life Chapter & Goals", 0.08),
+            DimensionSpec(DimensionId.BACKGROUND_DEPTH, "Background & Profile Depth", 0.06)
+        )
+
+        fun hybridReligiousFocus(): List<DimensionSpec> = listOf(
+            DimensionSpec(DimensionId.FAITH_ALIGN, "Religion, Branch & School", 0.28),
+            DimensionSpec(DimensionId.BELIEFS_VALUES, "Core Beliefs & Values", 0.16),
+            DimensionSpec(DimensionId.PRACTICE_LIFESTYLE, "Religious Practice & Rhythm", 0.16),
+            DimensionSpec(DimensionId.FAMILY_EXPECTATIONS, "Family Expectations", 0.12),
+            DimensionSpec(DimensionId.RELATIONSHIP_GOALS, "Marriage & Relationship Goals", 0.10),
+            DimensionSpec(DimensionId.SEMANTIC_IDENTITY, "Multilingual Semantic Resonance", 0.10),
+            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.08)
         )
     }
 }
@@ -146,7 +186,42 @@ data class MatchingParticipant(
     val blockedUids: Set<String>,
     val passedUids: Set<String>,
     val likedByUids: Set<String>,
-    val acceptedLifeChapters: Set<String>
+    val acceptedLifeChapters: Set<String>,
+    val heightCm: Int = 172,
+    val datingPreferences: com.example.domain.model.DatingPreferences = com.example.domain.model.DatingPreferences(),
+    val datingIntentions: String = "",
+    val childrenStatus: String = "",
+    val familyPlans: String = "",
+    val drugs: String = "",
+    val smoking: String = "",
+    val marijuana: String = "",
+    val drinking: String = "",
+    val politics: String = "",
+    val religionId: String = "",
+    val branchId: String = "",
+    val schoolId: String = "",
+    val secondarySchoolIds: Set<String> = emptySet(),
+    val beliefs: Set<String> = emptySet(),
+    val religiousPractices: Set<String> = emptySet(),
+    val religiousImportance: String = "",
+    val marriageIntention: String = "",
+    val familyExpectations: Set<String> = emptySet(),
+    val languagePreferences: Set<String> = emptySet(),
+    val acceptedSchools: Set<String> = emptySet(),
+    val rejectedTraditions: Set<String> = emptySet(),
+    val rejectedBranches: Set<String> = emptySet(),
+    val rejectedSchools: Set<String> = emptySet(),
+    val requiredBeliefs: Set<String> = emptySet(),
+    val requiredPractices: Set<String> = emptySet(),
+    val acceptedMarriageIntentions: Set<String> = emptySet(),
+    val requireSameReligion: Boolean = false,
+    val requireSameBranch: Boolean = false,
+    val requireSameSchool: Boolean = false,
+    val acceptUnknownReligiousDetails: Boolean = true,
+    val semanticProfileText: String = "",
+    val cachedProfileEmbedding: List<Double> = emptyList(),
+    val embeddingTextHash: String = "",
+    val embeddingModelId: String = ""
 ) {
     fun isGenuineVerifiedMember(): Boolean =
         !isSynthetic && (idVerified || phoneVerified)
@@ -154,53 +229,186 @@ data class MatchingParticipant(
     fun distanceKmTo(other: MatchingParticipant): Int =
         haversineKm(latitude, longitude, other.latitude, other.longitude)
 
+    fun resolvedReligionConceptId(ontology: ReligiousOntologyRegistry = ReligiousOntologyRegistry.defaultRegistry): String? {
+        if (religionId.isNotBlank()) return religionId
+        if (faith.isBlank()) return null
+        return ontology.resolve(faith, expectedCategory = ConceptCategory.RELIGION).resolvedConceptId
+    }
+
+    fun resolvedBranchConceptId(ontology: ReligiousOntologyRegistry = ReligiousOntologyRegistry.defaultRegistry): String? {
+        if (branchId.isNotBlank()) return branchId
+        if (faithBranch.isBlank()) return null
+        return ontology.resolve(
+            faithBranch,
+            expectedCategory = ConceptCategory.BRANCH,
+            parentContextId = resolvedReligionConceptId(ontology)
+        ).resolvedConceptId
+    }
+
+    fun resolvedSchoolConceptId(ontology: ReligiousOntologyRegistry = ReligiousOntologyRegistry.defaultRegistry): String? {
+        if (schoolId.isNotBlank()) return schoolId
+        if (schoolOfThought.isBlank()) return null
+        val parentCtx = resolvedBranchConceptId(ontology) ?: resolvedReligionConceptId(ontology)
+        return ontology.resolve(
+            schoolOfThought,
+            expectedCategory = ConceptCategory.SCHOOL,
+            parentContextId = parentCtx
+        ).resolvedConceptId
+    }
+
+    fun profileCompletenessRatio(): Double {
+        val signals = listOf(
+            faith.isNotBlank(),
+            faithBranch.isNotBlank(),
+            schoolOfThought.isNotBlank(),
+            practiceLevel.isNotBlank(),
+            dietaryLiving.isNotBlank(),
+            maritalStatus.isNotBlank(),
+            lifestyleTags.isNotEmpty(),
+            education.isNotBlank() || occupation.isNotBlank(),
+            beliefs.isNotEmpty() || religiousPractices.isNotEmpty() || reflectionHabit.isNotBlank(),
+            marriageIntention.isNotBlank() || datingIntentions.isNotBlank() || familyPlans.isNotBlank()
+        )
+        return signals.count { it }.toDouble() / signals.size.toDouble()
+    }
+
     companion object {
+        fun buildSemanticText(
+            faith: String,
+            branch: String,
+            school: String,
+            practiceLevel: String,
+            dietaryLiving: String,
+            reflectionHabit: String,
+            beliefs: Collection<String>,
+            practices: Collection<String>,
+            familyExpectations: Collection<String>,
+            marriageIntention: String,
+            datingIntentions: String,
+            familyPlans: String,
+            bio: String,
+            promptAnswer: String
+        ): String = listOf(
+            faith, branch, school, practiceLevel, dietaryLiving, reflectionHabit,
+            beliefs.joinToString(" "),
+            practices.joinToString(" "),
+            familyExpectations.joinToString(" "),
+            marriageIntention, datingIntentions, familyPlans,
+            bio, promptAnswer
+        ).filter { it.isNotBlank() }.joinToString(" | ")
+
         fun from(
             account: UserAccount,
             profile: DiscoveryProfile,
             isSynthetic: Boolean = profile.userId.startsWith("syn_"),
             likedByUids: Set<String> = emptySet(),
-            acceptedLifeChapters: Set<String> = emptySet()
-        ): MatchingParticipant = MatchingParticipant(
-            userId = profile.userId.ifBlank { account.userId }.trim(),
-            displayName = profile.displayName.trim(),
-            age = profile.age.toInt(),
-            gender = profile.gender.trim(),
-            interestedIn = profile.interestedIn.map { it.trim() }.filter { it.isNotEmpty() }.toList(),
-            maritalStatus = profile.maritalStatus.trim(),
-            faith = profile.faith.trim(),
-            faithBranch = profile.faithBranch.trim(),
-            schoolOfThought = profile.schoolOfThought.trim(),
-            practiceLevel = profile.practiceLevel.trim(),
-            dietaryLiving = profile.dietaryLiving.trim(),
-            reflectionHabit = profile.reflectionHabit.trim(),
-            lifestyleTags = profile.lifestyleTags.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            education = profile.education.trim(),
-            occupation = profile.occupation.trim(),
-            cityName = profile.cityName.ifBlank { account.cityName }.trim(),
-            neighborhoodName = profile.neighborhoodName.ifBlank { account.neighborhoodName }.trim(),
-            latitude = profile.latitude,
-            longitude = profile.longitude,
-            discoverable = profile.discoverable,
-            idVerified = if (isSynthetic) false else profile.idVerified,
-            phoneVerified = if (isSynthetic) false else profile.phoneVerified,
-            isSynthetic = isSynthetic,
-            minAge = account.minAge.toInt().coerceIn(18, 99),
-            maxAge = account.maxAge.toInt().coerceIn(account.minAge.toInt().coerceIn(18, 99), 99),
-            maxDistanceKm = account.maxDistanceKm.toInt().coerceAtLeast(1),
-            reachMode = account.reachMode.trim().lowercase(),
-            priorityOrder = account.priorityOrder.trim().lowercase(),
-            openToAllTraditions = account.openToAllTraditions,
-            acceptedTraditions = account.acceptedTraditions.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            acceptedBranches = account.acceptedBranches.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            verifiedMembersOnly = account.verifiedMembersOnly,
-            discreetMode = account.discreetMode,
-            sanctuaryBreak = account.sanctuaryBreak,
-            blockedUids = account.blockedUids.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            passedUids = account.passedUids.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            likedByUids = likedByUids.toSet(),
-            acceptedLifeChapters = acceptedLifeChapters.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        )
+            acceptedLifeChapters: Set<String> = emptySet(),
+            ontology: ReligiousOntologyRegistry = ReligiousOntologyRegistry.defaultRegistry
+        ): MatchingParticipant {
+            val hierarchy = ontology.resolveWorldviewHierarchy(
+                rawReligion = profile.faith,
+                rawBranch = profile.faithBranch,
+                rawSchool = profile.schoolOfThought
+            )
+            val resolvedRelId = profile.religionId.ifBlank { hierarchy.first.resolvedConceptId.orEmpty() }
+            val resolvedBrId = profile.branchId.ifBlank { hierarchy.second.resolvedConceptId.orEmpty() }
+            val resolvedSchId = profile.schoolId.ifBlank { hierarchy.third.resolvedConceptId.orEmpty() }
+            val semanticText = buildSemanticText(
+                faith = profile.faith,
+                branch = profile.faithBranch,
+                school = profile.schoolOfThought,
+                practiceLevel = profile.practiceLevel,
+                dietaryLiving = profile.dietaryLiving,
+                reflectionHabit = profile.reflectionHabit,
+                beliefs = profile.beliefs,
+                practices = profile.religiousPractices,
+                familyExpectations = profile.familyExpectations,
+                marriageIntention = profile.marriageIntention,
+                datingIntentions = profile.datingIntentions,
+                familyPlans = profile.familyPlans,
+                bio = profile.bio,
+                promptAnswer = profile.promptAnswer
+            )
+            return MatchingParticipant(
+                userId = profile.userId.ifBlank { account.userId }.trim(),
+                displayName = profile.displayName.trim(),
+                age = profile.age.toInt(),
+                gender = profile.gender.trim(),
+                interestedIn = profile.interestedIn.map { it.trim() }.filter { it.isNotEmpty() }.toList(),
+                maritalStatus = profile.maritalStatus.trim(),
+                faith = profile.faith.trim(),
+                faithBranch = profile.faithBranch.trim(),
+                schoolOfThought = profile.schoolOfThought.trim(),
+                practiceLevel = profile.practiceLevel.trim(),
+                dietaryLiving = profile.dietaryLiving.trim(),
+                reflectionHabit = profile.reflectionHabit.trim(),
+                lifestyleTags = profile.lifestyleTags.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                education = profile.education.trim(),
+                occupation = profile.occupation.trim(),
+                cityName = profile.cityName.ifBlank { account.cityName }.trim(),
+                neighborhoodName = profile.neighborhoodName.ifBlank { account.neighborhoodName }.trim(),
+                latitude = profile.latitude,
+                longitude = profile.longitude,
+                discoverable = profile.discoverable,
+                idVerified = if (isSynthetic) false else profile.idVerified,
+                phoneVerified = if (isSynthetic) false else profile.phoneVerified,
+                isSynthetic = isSynthetic,
+                minAge = account.minAge.toInt().coerceIn(18, 99),
+                maxAge = account.maxAge.toInt().coerceIn(account.minAge.toInt().coerceIn(18, 99), 99),
+                maxDistanceKm = account.maxDistanceKm.toInt().coerceAtLeast(1),
+                reachMode = account.reachMode.trim().lowercase(),
+                priorityOrder = account.priorityOrder.trim().lowercase(),
+                openToAllTraditions = account.openToAllTraditions,
+                acceptedTraditions = account.acceptedTraditions.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                acceptedBranches = account.acceptedBranches.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                verifiedMembersOnly = account.verifiedMembersOnly,
+                discreetMode = account.discreetMode,
+                sanctuaryBreak = account.sanctuaryBreak,
+                blockedUids = account.blockedUids.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                passedUids = account.passedUids.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                likedByUids = likedByUids.toSet(),
+                acceptedLifeChapters = acceptedLifeChapters.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                heightCm = profile.heightCm,
+                datingPreferences = if (account.datingPreferences.configuredCount() > 0) {
+                    account.datingPreferences
+                } else {
+                    profile.datingPreferences
+                },
+                datingIntentions = profile.datingIntentions.trim(),
+                childrenStatus = profile.childrenStatus.trim(),
+                familyPlans = profile.familyPlans.trim(),
+                drugs = profile.drugs.trim(),
+                smoking = profile.smoking.trim(),
+                marijuana = profile.marijuana.trim(),
+                drinking = profile.drinking.trim(),
+                politics = profile.politics.trim(),
+                religionId = resolvedRelId,
+                branchId = resolvedBrId,
+                schoolId = resolvedSchId,
+                secondarySchoolIds = profile.secondarySchoolIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                beliefs = profile.beliefs.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                religiousPractices = profile.religiousPractices.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                religiousImportance = profile.religiousImportance.trim(),
+                marriageIntention = profile.marriageIntention.ifBlank { profile.datingIntentions }.trim(),
+                familyExpectations = profile.familyExpectations.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                languagePreferences = profile.languagePreferences.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                acceptedSchools = account.acceptedSchools.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                rejectedTraditions = account.rejectedTraditions.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                rejectedBranches = account.rejectedBranches.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                rejectedSchools = account.rejectedSchools.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                requiredBeliefs = account.requiredBeliefs.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                requiredPractices = account.requiredPractices.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                acceptedMarriageIntentions = account.acceptedMarriageIntentions.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                requireSameReligion = account.requireSameReligion,
+                requireSameBranch = account.requireSameBranch,
+                requireSameSchool = account.requireSameSchool,
+                acceptUnknownReligiousDetails = account.acceptUnknownReligiousDetails,
+                semanticProfileText = semanticText,
+                cachedProfileEmbedding = profile.cachedProfileEmbedding.toList(),
+                embeddingTextHash = profile.embeddingTextHash,
+                embeddingModelId = profile.embeddingModelId
+            )
+        }
 
         fun haversineKm(latA: Double, lonA: Double, latB: Double, lonB: Double): Int {
             val earthRadiusKm = 6371.0
@@ -230,7 +438,25 @@ enum class EligibilityFailureReason {
     DISTANCE_EXCEEDED,
     TRADITION_FILTER_MISMATCH,
     BRANCH_FILTER_MISMATCH,
-    LIFE_CHAPTER_DEALBREAKER
+    LIFE_CHAPTER_DEALBREAKER,
+    HEIGHT_DEALBREAKER_MISMATCH,
+    DATING_INTENTIONS_DEALBREAKER_MISMATCH,
+    CHILDREN_DEALBREAKER_MISMATCH,
+    FAMILY_PLANS_DEALBREAKER_MISMATCH,
+    LIFESTYLE_SUBSTANCE_DEALBREAKER_MISMATCH,
+    POLITICS_DEALBREAKER_MISMATCH,
+    EDUCATION_DEALBREAKER_MISMATCH,
+    REJECTED_TRADITION,
+    REJECTED_BRANCH,
+    REJECTED_SCHOOL,
+    SAME_RELIGION_REQUIRED,
+    SAME_BRANCH_REQUIRED,
+    SAME_SCHOOL_REQUIRED,
+    SCHOOL_FILTER_MISMATCH,
+    REQUIRED_BELIEF_MISSING,
+    REQUIRED_PRACTICE_MISSING,
+    MARRIAGE_INTENTION_MISMATCH,
+    BELOW_COMPLETENESS_THRESHOLD
 }
 
 data class DirectionalEligibility(
@@ -249,7 +475,16 @@ data class DirectionalScoreResult(
     val score: Double,
     val dimensionScores: Map<DimensionId, Double>,
     val reasons: List<String>,
-    val completenessRatio: Double
+    val completenessRatio: Double,
+    val religionScore: Int = 0,
+    val branchScore: Int = 0,
+    val schoolScore: Int = 0,
+    val beliefScore: Int = 0,
+    val practiceScore: Int = 0,
+    val familyExpectationScore: Int = 0,
+    val relationshipGoalScore: Int = 0,
+    val semanticSimilarityScore: Int = 0,
+    val dataCompletenessScore: Int = 100
 )
 
 data class ReciprocalScoreResult(
@@ -259,7 +494,19 @@ data class ReciprocalScoreResult(
     val femaleToMaleScore: Double,
     val reasons: List<String>,
     val aggregationMode: ReciprocalAggregationMode,
-    val scoringVersion: String
+    val scoringVersion: String,
+    val religionScore: Int = 0,
+    val branchScore: Int = 0,
+    val schoolScore: Int = 0,
+    val beliefScore: Int = 0,
+    val practiceScore: Int = 0,
+    val familyExpectationScore: Int = 0,
+    val relationshipGoalScore: Int = 0,
+    val semanticSimilarityScore: Int = 0,
+    val dataCompletenessScore: Int = 100,
+    val ontologyVersion: String = ReligiousOntologyRegistry.defaultRegistry.version,
+    val explanationText: String = "",
+    val dimensionBreakdown: Map<DimensionId, Double> = emptyMap()
 )
 
 data class CompatibilityEdge(
@@ -271,7 +518,8 @@ data class CompatibilityEdge(
     val femaleToMaleScore: Double,
     val distanceKm: Int,
     val reasons: List<String>,
-    val scoringVersion: String
+    val scoringVersion: String,
+    val explanationText: String = ""
 )
 
 data class PartitionResult(
@@ -305,7 +553,9 @@ data class RankedDiscoveryItem(
     val edgeScore: Double,
     val scorePercent: Int,
     val distanceKm: Int,
-    val reasons: List<String>
+    val reasons: List<String>,
+    val explanationText: String = "",
+    val reciprocalScore: ReciprocalScoreResult? = null
 )
 
 data class PaginatedDiscoveryResult(

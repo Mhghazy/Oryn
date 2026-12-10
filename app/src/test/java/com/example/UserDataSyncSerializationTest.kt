@@ -18,12 +18,18 @@ class UserDataSyncSerializationTest {
         "minAge", "maxAge", "maxDistanceKm", "distanceMiles",
         "locationPrecision", "reachMode", "priorityOrder", "spiritualReach",
         "targetCountries", "targetSubregions", "acceptedTraditions", "acceptedBranches",
-        "openToAllTraditions", "verifiedMembersOnly", "readReceiptsEnabled",
+        "acceptedSchools", "rejectedTraditions", "rejectedBranches", "rejectedSchools",
+        "requiredBeliefs", "requiredPractices", "acceptedMarriageIntentions",
+        "requireSameReligion", "requireSameBranch", "requireSameSchool",
+        "acceptUnknownReligiousDetails", "openToAllTraditions", "scoringWeights",
+        "verifiedMembersOnly", "readReceiptsEnabled",
         "quietHoursEnabled", "discreetMode", "sanctuaryBreak", "nonNegotiableBoundaries",
         "presenceStatusEnabled", "dailyDigestEnabled", "digestTimeLabel",
         "dialogueNotificationsEnabled", "quietHoursStart", "quietHoursEnd",
         "appLanguage", "currencyCode", "dateCalendarFormat", "masterKeyUpdatedLabel",
         "latitude", "longitude", "cityName", "neighborhoodName",
+        "mapDiscoveryEnabled", "mapThemeMode", "locationUpdatedAt", "locationExpiresAt",
+        "datingPreferences", "favoriteVenues", "reportedUids",
         "covenantAccepted", "onboardingComplete", "passedUids", "blockedUids",
         "createdAt", "updatedAt"
     )
@@ -41,11 +47,19 @@ class UserDataSyncSerializationTest {
         "heritage", "primaryNationality", "dualNationality", "hometown",
         "occupation", "companyOrStudio", "education", "almaMater",
         "cityName", "neighborhoodName", "latitude", "longitude",
+        "geohash", "locationPrecision", "mapDiscoveryEnabled", "locationExpiresAt",
         "lifestyleTags", "promptQuestion", "promptAnswer",
         "secondaryPromptQuestion", "secondaryPromptAnswer",
         "voiceIntroLabel", "voiceIntroSeconds", "photoUrl", "galleryPhotos",
         "phoneVerified", "photoVerified", "idVerified", "discoverable",
-        "compatibilityHighlights", "createdAt", "updatedAt"
+        "compatibilityHighlights",
+        "datingIntentions", "childrenStatus", "familyPlans",
+        "drugs", "smoking", "marijuana", "drinking", "politics", "datingPreferences",
+        "religionId", "branchId", "schoolId", "secondarySchoolIds",
+        "beliefs", "religiousPractices", "religiousImportance", "marriageIntention",
+        "familyExpectations", "languagePreferences",
+        "cachedProfileEmbedding", "embeddingTextHash", "embeddingModelId",
+        "createdAt", "updatedAt"
     )
 
     private val discoveryProfileRequiredKeys = setOf(
@@ -104,8 +118,20 @@ class UserDataSyncSerializationTest {
             neighborhoodName = "Marylebone",
             covenantAccepted = true,
             onboardingComplete = true,
+            mapDiscoveryEnabled = true,
+            mapThemeMode = "dark",
+            locationUpdatedAt = 1_700_000_000_000L,
+            locationExpiresAt = 1_700_600_000_000L,
             passedUids = listOf("syn_1", "syn_2"),
-            blockedUids = listOf("syn_9")
+            blockedUids = listOf("syn_9"),
+            reportedUids = listOf("syn_10"),
+            datingPreferences = com.example.domain.model.DatingPreferences()
+                .withHeightUpdated(openToAll = false, minCm = 165, maxCm = 190, dealbreaker = true)
+                .withCategoryUpdated(
+                    com.example.domain.model.DatingPreferenceCategory.DATING_INTENTIONS,
+                    listOf("Life partner", "Long-term relationship"),
+                    dealbreaker = true
+                )
         )
 
         val createMap = account.toCreateMap()
@@ -129,6 +155,13 @@ class UserDataSyncSerializationTest {
         assertEquals("Arabic (العربية)", createMap["appLanguage"])
         assertEquals(listOf("syn_1", "syn_2"), createMap["passedUids"])
         assertEquals(listOf("syn_9"), createMap["blockedUids"])
+        @Suppress("UNCHECKED_CAST")
+        val prefsMap = createMap["datingPreferences"] as Map<String, Any>
+        assertEquals(false, prefsMap["heightOpenToAll"])
+        assertEquals(165, prefsMap["heightMinCm"])
+        assertEquals(190, prefsMap["heightMaxCm"])
+        assertEquals(true, prefsMap["heightDealbreaker"])
+        assertEquals(13, prefsMap.size)
         assertTrue(createMap["createdAt"] is FieldValue)
         assertTrue(createMap["updatedAt"] is FieldValue)
 
@@ -190,7 +223,22 @@ class UserDataSyncSerializationTest {
             photoVerified = false,
             idVerified = true,
             discoverable = true,
-            compatibilityHighlights = listOf("Values aligned", "Warm communication")
+            compatibilityHighlights = listOf("Values aligned", "Warm communication"),
+            datingIntentions = "Life partner",
+            childrenStatus = "Don't have children",
+            familyPlans = "Want children",
+            drugs = "No",
+            smoking = "No",
+            marijuana = "No",
+            drinking = "Sometimes",
+            politics = "Moderate",
+            religionId = "rel_islam",
+            branchId = "branch_islam_sufi",
+            schoolId = "school_islam_universal_reflection",
+            beliefs = listOf("belief_monotheism"),
+            religiousPractices = listOf("practice_contemplative_reflection"),
+            marriageIntention = "Life partner",
+            languagePreferences = listOf("English", "Arabic")
         )
 
         val createMap = profile.toCreateMap()

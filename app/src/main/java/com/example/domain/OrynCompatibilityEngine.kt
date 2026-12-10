@@ -5,6 +5,7 @@ import com.example.domain.matching.BipartiteCompatibilityGraph
 import com.example.domain.matching.BipartiteCohortMatcher
 import com.example.domain.matching.BipartiteGraphBuilder
 import com.example.domain.matching.DeterministicDiscoveryRanker
+import com.example.domain.matching.DimensionId
 import com.example.domain.matching.GenderPartitioner
 import com.example.domain.matching.HallFeasibilityReport
 import com.example.domain.matching.MatchingAlgorithm
@@ -13,10 +14,14 @@ import com.example.domain.matching.MatchingResult
 import com.example.domain.matching.MutualEligibilityEvaluator
 import com.example.domain.matching.MutualEligibilityResult
 import com.example.domain.matching.PaginatedDiscoveryResult
+import com.example.domain.matching.PairwiseScoreCache
 import com.example.domain.matching.RankedDiscoveryItem
 import com.example.domain.matching.ReciprocalCompatibilityScorer
 import com.example.domain.matching.ReciprocalScoreResult
 import com.example.domain.matching.ScoringConfiguration
+import com.example.domain.matching.ontology.CanonicalResolutionResult
+import com.example.domain.matching.ontology.ConceptCategory
+import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
 import com.example.domain.model.defaultInterestedInForGender
@@ -27,11 +32,24 @@ data class CompatibilityEvaluation(
     val scoreExact: Double = scorePercent.toDouble(),
     val maleToFemaleScore: Double = scorePercent.toDouble(),
     val femaleToMaleScore: Double = scorePercent.toDouble(),
-    val scoringVersion: String = "oryn.bipartite.v2"
+    val scoringVersion: String = "oryn.hybrid.v3",
+    val religionScore: Int = 0,
+    val branchScore: Int = 0,
+    val schoolScore: Int = 0,
+    val beliefScore: Int = 0,
+    val practiceScore: Int = 0,
+    val familyExpectationScore: Int = 0,
+    val relationshipGoalScore: Int = 0,
+    val semanticSimilarityScore: Int = 0,
+    val dataCompletenessScore: Int = 100,
+    val ontologyVersion: String = ReligiousOntologyRegistry.defaultRegistry.version,
+    val explanationText: String = "",
+    val dimensionBreakdown: Map<DimensionId, Double> = emptyMap()
 )
 
 /**
  * Facade delegating ORYN matching, strict Man <-> Woman bipartitioning,
+ * multilingual semantic identity resolution, religious ontology scoring,
  * mutual eligibility gating, reciprocal scoring, and cohort optimization
  * to [com.example.domain.matching].
  */
@@ -60,6 +78,27 @@ object OrynCompatibilityEngine {
     fun resolveTargetGenders(profile: DiscoveryProfile): List<String> =
         GenderPartitioner.resolveBinaryPreferences(profile.interestedIn, profile.gender)
             .map { GenderPartitioner.partitionLabel(it) }
+
+    fun resolveWorldviewConcept(
+        rawInput: String,
+        expectedCategory: ConceptCategory? = null,
+        parentContextId: String? = null
+    ): CanonicalResolutionResult =
+        ReligiousOntologyRegistry.defaultRegistry.resolve(
+            rawInput = rawInput,
+            expectedCategory = expectedCategory,
+            parentContextId = parentContextId
+        )
+
+    fun invalidateScoresForUser(userId: String) {
+        if (userId.isNotBlank()) {
+            PairwiseScoreCache.shared.invalidateForUser(userId)
+        }
+    }
+
+    fun invalidateAllCachedScores() {
+        PairwiseScoreCache.shared.invalidateAll()
+    }
 
     /**
      * Strict Reciprocal Binary Gate:
@@ -170,6 +209,7 @@ object OrynCompatibilityEngine {
         partnerAccount: UserAccount? = null,
         config: ScoringConfiguration = ScoringConfiguration()
     ): CompatibilityEvaluation {
+        val effectiveConfig = config.withUserWeights(account.scoringWeights)
         val seeker = buildParticipant(account, myProfile)
         val partner = if (partnerAccount != null) {
             buildParticipant(partnerAccount, candidate)
@@ -190,9 +230,9 @@ object OrynCompatibilityEngine {
         }
         val partA = GenderPartitioner.parseBinaryPartition(seeker.gender)
         val reciprocal: ReciprocalScoreResult = if (partA == BinaryPartition.MAN) {
-            ReciprocalCompatibilityScorer.scoreReciprocal(seeker, partner, config)
+            ReciprocalCompatibilityScorer.scoreReciprocal(seeker, partner, effectiveConfig)
         } else {
-            ReciprocalCompatibilityScorer.scoreReciprocal(partner, seeker, config)
+            ReciprocalCompatibilityScorer.scoreReciprocal(partner, seeker, effectiveConfig)
         }
         return CompatibilityEvaluation(
             scorePercent = reciprocal.scorePercent,
@@ -200,7 +240,19 @@ object OrynCompatibilityEngine {
             scoreExact = reciprocal.score,
             maleToFemaleScore = reciprocal.maleToFemaleScore,
             femaleToMaleScore = reciprocal.femaleToMaleScore,
-            scoringVersion = reciprocal.scoringVersion
+            scoringVersion = reciprocal.scoringVersion,
+            religionScore = reciprocal.religionScore,
+            branchScore = reciprocal.branchScore,
+            schoolScore = reciprocal.schoolScore,
+            beliefScore = reciprocal.beliefScore,
+            practiceScore = reciprocal.practiceScore,
+            familyExpectationScore = reciprocal.familyExpectationScore,
+            relationshipGoalScore = reciprocal.relationshipGoalScore,
+            semanticSimilarityScore = reciprocal.semanticSimilarityScore,
+            dataCompletenessScore = reciprocal.dataCompletenessScore,
+            ontologyVersion = reciprocal.ontologyVersion,
+            explanationText = reciprocal.explanationText,
+            dimensionBreakdown = reciprocal.dimensionBreakdown
         )
     }
 

@@ -9,7 +9,11 @@ data class FaithTierSelection(
     val customSchoolWriteIn: String = "",
     val practiceCadence: String = "Practicing Regularly",
     val dietaryLiving: String = "Mindful & Traditional",
-    val reflectionHabit: String = "Morning reflection and gratitude"
+    val reflectionHabit: String = "Morning reflection and gratitude",
+    val beliefs: List<String> = emptyList(),
+    val religiousPractices: List<String> = emptyList(),
+    val marriageIntention: String = "",
+    val familyExpectations: List<String> = emptyList()
 ) {
     fun validate(): String? {
         if (tradition.equals("Other", ignoreCase = true) && customTraditionWriteIn.trim().isEmpty()) {
@@ -80,6 +84,7 @@ object OrynFaithCatalog {
     )
 
     private val defaultSchools = listOf(
+        "No particular school",
         "Daily Contemplative",
         "Values & Service-Led",
         "Philosophical Inquiry",
@@ -92,7 +97,8 @@ object OrynFaithCatalog {
         "Contemplative & Steady",
         "Moderate & Growing",
         "Philosophical & Values-Focused",
-        "Quiet & Personal"
+        "Quiet & Personal",
+        "Prefer not to say"
     )
 
     val dietaryOptions: List<String> = listOf(
@@ -110,9 +116,46 @@ object OrynFaithCatalog {
         "Mindful walks & contemplative silence"
     )
 
-    fun branchesFor(tradition: String): List<String> =
-        branchesByTradition[tradition] ?: listOf("Values-Focused", "Contemplative", "Other")
+    val coreBeliefOptions: List<String> = listOf(
+        "Monotheistic Faith",
+        "Scripture-Centered Guidance",
+        "Marriage & Family Covenant",
+        "Interfaith Mutual Respect",
+        "Charity & Social Justice",
+        "Ethical & Reason-Led Values"
+    )
 
-    fun schoolsFor(branch: String): List<String> =
-        schoolsByBranch[branch] ?: defaultSchools
+    val structuredPracticeOptions: List<String> = listOf(
+        "Daily Prayer",
+        "Halal / Zabiha Dining",
+        "Kosher Dining",
+        "Alcohol-Free Lifestyle",
+        "Modesty & Mindful Conduct",
+        "Seasonal Fasting",
+        "Mindful Reflection & Gratitude"
+    )
+
+    val marriageIntentionOptions: List<String> = listOf(
+        "Marriage within 1–2 years",
+        "Intentional Courtship",
+        "Family-Involved Introduction",
+        "Long-Term Partnership",
+        "Not specified"
+    )
+
+    val familyExpectationOptions: List<String> = listOf(
+        "Want Children",
+        "Co-Leading Family Faith",
+        "Extended Family Harmony",
+        "Support Dual Careers",
+        "Hospitality & Community Home"
+    )
+
+    fun branchesFor(tradition: String): List<String> =
+        branchesByTradition[tradition] ?: listOf("Values-Focused", "Contemplative", "Not specified", "Other")
+
+    fun schoolsFor(branch: String): List<String> {
+        val base = schoolsByBranch[branch] ?: defaultSchools
+        return if ("No particular school" in base) base else listOf("No particular school") + base
+    }
 }

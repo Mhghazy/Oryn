@@ -30,60 +30,58 @@ service cloud.firestore {
       return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
     }
 
+    function optStr(d, k, maxLen) {
+      return !(k in d) || (d[k] is string && d[k].size() <= maxLen);
+    }
+
+    function optBool(d, k) {
+      return !(k in d) || d[k] is bool;
+    }
+
+    function optList(d, k, maxLen) {
+      return !(k in d) || isValidStringList(d[k], maxLen);
+    }
+
     function isValidUserAccountCore(d) {
       return d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128 &&
-             (!('email' in d) || (d.email is string && d.email.size() <= 200)) &&
-             (!('phoneNumber' in d) || (d.phoneNumber is string && d.phoneNumber.size() <= 32)) &&
+             optStr(d, 'email', 200) &&
+             optStr(d, 'phoneNumber', 32) &&
              d.phoneVerified is bool &&
-             (!('phoneChannel' in d) || d.phoneChannel in ['sms', 'whatsapp', 'voice']) &&
-             d.get('idVerified', false) is bool &&
-             d.get('passkeyEnabled', false) is bool &&
-             d.get('verifiedDocType', '') is string &&
-             d.get('countryIso3', '') is string &&
-             d.get('countryName', '') is string &&
-             d.get('dialCode', '') is string &&
+             optBool(d, 'idVerified') &&
+             optBool(d, 'passkeyEnabled') &&
              d.minAge is int && d.minAge >= 18 && d.minAge <= 99 &&
              d.maxAge is int && d.maxAge >= d.minAge && d.maxAge <= 99 &&
              d.maxDistanceKm is int && d.maxDistanceKm >= 5 && d.maxDistanceKm <= 500 &&
-             (!('distanceMiles' in d) || (d.distanceMiles is int && d.distanceMiles >= 3 && d.distanceMiles <= 315)) &&
              d.locationPrecision in ['neighborhood', 'city', 'regional'] &&
              d.reachMode in ['local', 'regional', 'worldwide'] &&
-             (!('priorityOrder' in d) || d.priorityOrder in ['local_first', 'global_first']) &&
-             d.get('spiritualReach', false) is bool &&
              d.discreetMode is bool &&
-             d.get('sanctuaryBreak', false) is bool &&
-             d.get('nonNegotiableBoundaries', false) is bool &&
+             optBool(d, 'sanctuaryBreak') &&
              d.latitude is number && d.latitude >= -90.0 && d.latitude <= 90.0 &&
              d.longitude is number && d.longitude >= -180.0 && d.longitude <= 180.0 &&
              d.cityName is string && d.cityName.size() <= 100 &&
-             d.get('neighborhoodName', '') is string &&
-             d.get('covenantAccepted', false) is bool &&
              d.onboardingComplete is bool &&
              isValidTimestamp(d.createdAt) &&
              isValidTimestamp(d.updatedAt);
     }
 
     function isValidUserAccountPrefs(d) {
-      return (!('targetCountries' in d) || isValidStringList(d.targetCountries, 25)) &&
-             (!('targetSubregions' in d) || isValidStringList(d.targetSubregions, 25)) &&
-             (!('acceptedTraditions' in d) || isValidStringList(d.acceptedTraditions, 15)) &&
-             (!('acceptedBranches' in d) || isValidStringList(d.acceptedBranches, 20)) &&
-             d.get('openToAllTraditions', false) is bool &&
-             d.get('verifiedMembersOnly', false) is bool &&
-             d.get('readReceiptsEnabled', false) is bool &&
-             d.get('quietHoursEnabled', false) is bool &&
-             d.get('presenceStatusEnabled', false) is bool &&
-             d.get('dailyDigestEnabled', false) is bool &&
-             d.get('dialogueNotificationsEnabled', false) is bool &&
-             d.get('digestTimeLabel', '') is string &&
-             d.get('quietHoursStart', '') is string &&
-             d.get('quietHoursEnd', '') is string &&
-             d.get('appLanguage', '') is string &&
-             d.get('currencyCode', '') is string &&
-             d.get('dateCalendarFormat', '') is string &&
-             d.get('masterKeyUpdatedLabel', '') is string &&
-             (!('passedUids' in d) || isValidStringList(d.passedUids, 100)) &&
-             (!('blockedUids' in d) || isValidStringList(d.blockedUids, 100));
+      return optList(d, 'targetCountries', 25) &&
+             optList(d, 'acceptedTraditions', 15) &&
+             optList(d, 'acceptedBranches', 20) &&
+             optList(d, 'acceptedSchools', 20) &&
+             optList(d, 'rejectedTraditions', 15) &&
+             optList(d, 'rejectedBranches', 20) &&
+             optList(d, 'rejectedSchools', 20) &&
+             optList(d, 'requiredBeliefs', 15) &&
+             optList(d, 'requiredPractices', 15) &&
+             optBool(d, 'verifiedMembersOnly') &&
+             optBool(d, 'mapDiscoveryEnabled') &&
+             (!('mapThemeMode' in d) || d.mapThemeMode in ['auto', 'light', 'dark', 'immersive']) &&
+             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 16)) &&
+             (!('favoriteVenues' in d) || (d.favoriteVenues is list && d.favoriteVenues.size() <= 20)) &&
+             optList(d, 'passedUids', 100) &&
+             optList(d, 'blockedUids', 100) &&
+             optList(d, 'reportedUids', 100);
     }
 
     function isValidGalleryPhotos(arr) {
@@ -96,52 +94,32 @@ service cloud.firestore {
              d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 60 &&
              d.age is int && d.age >= 18 && d.age <= 99 &&
              d.gender is string && d.gender.size() >= 1 && d.gender.size() <= 40 &&
-             (!('interestedIn' in d) || isValidStringList(d.interestedIn, 4)) &&
-             (!('bio' in d) || (d.bio is string && d.bio.size() <= 500)) &&
+             optList(d, 'interestedIn', 4) &&
+             optStr(d, 'bio', 500) &&
              d.faith is string && d.faith.size() >= 1 && d.faith.size() <= 60 &&
-             d.get('dateOfBirthIso', '') is string &&
-             d.get('maritalStatus', '') is string &&
-             d.get('faithBranch', '') is string &&
-             d.get('schoolOfThought', '') is string &&
-             d.get('practiceLevel', '') is string &&
-             d.get('dietaryLiving', '') is string &&
-             d.get('reflectionHabit', '') is string &&
-             d.get('customFaithWriteIn', '') is string &&
              (!('heightCm' in d) || (d.heightCm is int && d.heightCm >= 135 && d.heightCm <= 220)) &&
-             d.get('fitnessRhythm', '') is string &&
-             d.get('heritage', '') is string &&
-             d.get('primaryNationality', '') is string &&
-             d.get('dualNationality', '') is string &&
-             d.get('hometown', '') is string &&
-             d.get('occupation', '') is string &&
-             d.get('companyOrStudio', '') is string &&
-             d.get('education', '') is string &&
-             d.get('almaMater', '') is string &&
              d.cityName is string && d.cityName.size() >= 1 && d.cityName.size() <= 100 &&
-             d.get('neighborhoodName', '') is string &&
              d.latitude is number && d.latitude >= -90.0 && d.latitude <= 90.0 &&
              d.longitude is number && d.longitude >= -180.0 && d.longitude <= 180.0 &&
-             (!('lifestyleTags' in d) || isValidStringList(d.lifestyleTags, 12)) &&
-             (!('promptQuestion' in d) || (d.promptQuestion is string && d.promptQuestion.size() <= 120)) &&
-             (!('promptAnswer' in d) || (d.promptAnswer is string && d.promptAnswer.size() <= 400)) &&
-             (!('secondaryPromptQuestion' in d) || (d.secondaryPromptQuestion is string && d.secondaryPromptQuestion.size() <= 120)) &&
-             (!('secondaryPromptAnswer' in d) || (d.secondaryPromptAnswer is string && d.secondaryPromptAnswer.size() <= 400)) &&
-             d.get('voiceIntroLabel', '') is string &&
-             (!('voiceIntroSeconds' in d) || (d.voiceIntroSeconds is int && d.voiceIntroSeconds >= 0 && d.voiceIntroSeconds <= 180)) &&
-             (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 500)) &&
+             (!('locationPrecision' in d) || d.locationPrecision in ['neighborhood', 'city', 'regional']) &&
+             optBool(d, 'mapDiscoveryEnabled') &&
+             optList(d, 'lifestyleTags', 12) &&
+             optStr(d, 'promptQuestion', 120) &&
+             optStr(d, 'promptAnswer', 400) &&
+             optStr(d, 'photoUrl', 500) &&
              (!('galleryPhotos' in d) || isValidGalleryPhotos(d.galleryPhotos)) &&
              d.phoneVerified is bool &&
              d.photoVerified is bool &&
-             d.get('idVerified', false) is bool &&
+             optBool(d, 'idVerified') &&
              d.discoverable is bool &&
-             (!('compatibilityHighlights' in d) || isValidStringList(d.compatibilityHighlights, 6)) &&
-             d.get('isSynthetic', false) is bool &&
-             d.get('seedBatchId', '') is string &&
-             d.get('syntheticScenario', '') is string &&
-             (!('preferredAgeMin' in d) || (d.preferredAgeMin is int && d.preferredAgeMin >= 18 && d.preferredAgeMin <= 99)) &&
-             (!('preferredAgeMax' in d) || (d.preferredAgeMax is int && d.preferredAgeMax >= 18 && d.preferredAgeMax <= 99)) &&
-             (!('preferredMaxDistanceKm' in d) || (d.preferredMaxDistanceKm is int && d.preferredMaxDistanceKm >= 5 && d.preferredMaxDistanceKm <= 500)) &&
-             d.get('createdByUid', '') is string &&
+             optBool(d, 'isSynthetic') &&
+             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 16)) &&
+             optStr(d, 'religionId', 64) &&
+             optStr(d, 'branchId', 64) &&
+             optStr(d, 'schoolId', 64) &&
+             optList(d, 'beliefs', 15) &&
+             optList(d, 'religiousPractices', 15) &&
+             optList(d, 'languagePreferences', 8) &&
              isValidTimestamp(d.createdAt) &&
              isValidTimestamp(d.updatedAt);
     }
@@ -212,8 +190,44 @@ service cloud.firestore {
              data.participantUids is list && data.participantUids.size() == 2 &&
              data.senderUid in data.participantUids &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
-             data.messageType in ['text', 'prompt_reply', 'voice_note', 'call_invite', 'game_invite', 'kind_closure'] &&
+             data.messageType in ['text', 'prompt_reply', 'voice_note', 'call_invite', 'game_invite', 'kind_closure', 'date_plan'] &&
              (!('audioDurationSeconds' in data) || (data.audioDurationSeconds is int && data.audioDurationSeconds >= 0 && data.audioDurationSeconds <= 600)) &&
+             (!('datePlanLat' in data) || (data.datePlanLat is number && data.datePlanLat >= -90.0 && data.datePlanLat <= 90.0)) &&
+             (!('datePlanLon' in data) || (data.datePlanLon is number && data.datePlanLon >= -180.0 && data.datePlanLon <= 180.0)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAiProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.memoryConsentEnabled is bool &&
+             data.get('voiceAutoPlayEnabled', false) is bool &&
+             (!('preferredAgentLanguage' in data) || data.preferredAgentLanguage in ['auto', 'ar-EG', 'en-US']) &&
+             (!('personalityPreferences' in data) || isValidStringList(data.personalityPreferences, 20)) &&
+             (!('relationshipGoals' in data) || isValidStringList(data.relationshipGoals, 15)) &&
+             (!('lifestylePreferences' in data) || isValidStringList(data.lifestylePreferences, 20)) &&
+             (!('religiousPreferences' in data) || isValidStringList(data.religiousPreferences, 20)) &&
+             (!('languagePreferences' in data) || isValidStringList(data.languagePreferences, 10)) &&
+             (!('preferredPartnerTraits' in data) || isValidStringList(data.preferredPartnerTraits, 20)) &&
+             (!('dealBreakers' in data) || isValidStringList(data.dealBreakers, 20)) &&
+             (!('flexiblePreferences' in data) || isValidStringList(data.flexiblePreferences, 20)) &&
+             (!('conversationInsights' in data) || isValidStringList(data.conversationInsights, 20)) &&
+             (!('structuredTraits' in data) || (data.structuredTraits is map && data.structuredTraits.size() <= 16)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiConversationMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.role in ['user', 'assistant'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+             (!('intent' in data) || (data.intent is string && data.intent.size() <= 64)) &&
+             (!('detectedLanguage' in data) || (data.detectedLanguage is string && data.detectedLanguage.size() <= 32)) &&
+             data.get('containsSensitiveInsight', false) is bool &&
+             (!('clarifyingQuestion' in data) || (data.clarifyingQuestion is string && data.clarifyingQuestion.size() <= 500)) &&
+             (!('recommendedUids' in data) || isValidStringList(data.recommendedUids, 10)) &&
+             (!('recommendedExplanations' in data) || (data.recommendedExplanations is map && data.recommendedExplanations.size() <= 10)) &&
+             (!('pendingApprovalSummary' in data) || (data.pendingApprovalSummary is string && data.pendingApprovalSummary.size() <= 600)) &&
+             data.get('pendingApplied', false) is bool &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -238,13 +252,19 @@ service cloud.firestore {
                          'minAge', 'maxAge', 'maxDistanceKm', 'distanceMiles',
                          'locationPrecision', 'reachMode', 'priorityOrder', 'spiritualReach',
                          'targetCountries', 'targetSubregions', 'acceptedTraditions', 'acceptedBranches',
-                         'openToAllTraditions', 'verifiedMembersOnly', 'readReceiptsEnabled',
+                         'acceptedSchools', 'rejectedTraditions', 'rejectedBranches', 'rejectedSchools',
+                         'requiredBeliefs', 'requiredPractices', 'acceptedMarriageIntentions',
+                         'requireSameReligion', 'requireSameBranch', 'requireSameSchool',
+                         'acceptUnknownReligiousDetails', 'openToAllTraditions', 'scoringWeights',
+                         'verifiedMembersOnly', 'readReceiptsEnabled',
                          'quietHoursEnabled', 'discreetMode', 'sanctuaryBreak', 'nonNegotiableBoundaries',
                          'presenceStatusEnabled', 'dailyDigestEnabled', 'digestTimeLabel',
                          'dialogueNotificationsEnabled', 'quietHoursStart', 'quietHoursEnd',
                          'appLanguage', 'currencyCode', 'dateCalendarFormat', 'masterKeyUpdatedLabel',
                          'latitude', 'longitude', 'cityName', 'neighborhoodName',
-                         'covenantAccepted', 'onboardingComplete', 'passedUids', 'blockedUids',
+                         'covenantAccepted', 'onboardingComplete',
+                         'mapDiscoveryEnabled', 'mapThemeMode', 'locationUpdatedAt', 'locationExpiresAt',
+                         'datingPreferences', 'favoriteVenues', 'passedUids', 'blockedUids', 'reportedUids',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserAccountCore(request.resource.data) &&
@@ -264,17 +284,96 @@ service cloud.firestore {
                          'minAge', 'maxAge', 'maxDistanceKm', 'distanceMiles',
                          'locationPrecision', 'reachMode', 'priorityOrder', 'spiritualReach',
                          'targetCountries', 'targetSubregions', 'acceptedTraditions', 'acceptedBranches',
-                         'openToAllTraditions', 'verifiedMembersOnly', 'readReceiptsEnabled',
+                         'acceptedSchools', 'rejectedTraditions', 'rejectedBranches', 'rejectedSchools',
+                         'requiredBeliefs', 'requiredPractices', 'acceptedMarriageIntentions',
+                         'requireSameReligion', 'requireSameBranch', 'requireSameSchool',
+                         'acceptUnknownReligiousDetails', 'openToAllTraditions', 'scoringWeights',
+                         'verifiedMembersOnly', 'readReceiptsEnabled',
                          'quietHoursEnabled', 'discreetMode', 'sanctuaryBreak', 'nonNegotiableBoundaries',
                          'presenceStatusEnabled', 'dailyDigestEnabled', 'digestTimeLabel',
                          'dialogueNotificationsEnabled', 'quietHoursStart', 'quietHoursEnd',
                          'appLanguage', 'currencyCode', 'dateCalendarFormat', 'masterKeyUpdatedLabel',
                          'latitude', 'longitude', 'cityName', 'neighborhoodName',
-                         'covenantAccepted', 'onboardingComplete', 'passedUids', 'blockedUids',
+                         'covenantAccepted', 'onboardingComplete',
+                         'mapDiscoveryEnabled', 'mapThemeMode', 'locationUpdatedAt', 'locationExpiresAt',
+                         'datingPreferences', 'favoriteVenues', 'passedUids', 'blockedUids', 'reportedUids',
                          'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /ai_profile/{profileDocId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(profileDocId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(profileDocId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'memoryConsentEnabled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'memoryConsentEnabled', 'voiceAutoPlayEnabled', 'preferredAgentLanguage',
+                           'personalityPreferences', 'relationshipGoals', 'lifestylePreferences',
+                           'religiousPreferences', 'languagePreferences', 'preferredPartnerTraits',
+                           'dealBreakers', 'flexiblePreferences', 'conversationInsights',
+                           'structuredTraits', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAiProfile(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(profileDocId) &&
+                         request.auth.uid == userId &&
+                         isValidAiProfile(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'memoryConsentEnabled', 'voiceAutoPlayEnabled', 'preferredAgentLanguage',
+                           'personalityPreferences', 'relationshipGoals', 'lifestylePreferences',
+                           'religiousPreferences', 'languagePreferences', 'preferredPartnerTraits',
+                           'dealBreakers', 'flexiblePreferences', 'conversationInsights',
+                           'structuredTraits', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(profileDocId) && request.auth.uid == userId;
+      }
+
+      match /ai_conversations/{messageId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(messageId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'role', 'text', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'text', 'intent', 'detectedLanguage',
+                           'containsSensitiveInsight', 'clarifyingQuestion',
+                           'recommendedUids', 'recommendedExplanations',
+                           'pendingApprovalSummary', 'pendingApplied', 'createdAt'
+                         ]) &&
+                         isValidAiConversationMessage(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid == userId &&
+                         isValidAiConversationMessage(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'pendingApplied', 'pendingApprovalSummary'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(messageId) && request.auth.uid == userId;
+      }
     }
 
     // 2. Public Discovery Profiles (no PII; list requires discoverable == true or own uid)
@@ -300,11 +399,18 @@ service cloud.firestore {
                          'heritage', 'primaryNationality', 'dualNationality', 'hometown',
                          'occupation', 'companyOrStudio', 'education', 'almaMater',
                          'cityName', 'neighborhoodName', 'latitude', 'longitude',
+                         'geohash', 'locationPrecision', 'mapDiscoveryEnabled', 'locationExpiresAt',
                          'lifestyleTags', 'promptQuestion', 'promptAnswer',
                          'secondaryPromptQuestion', 'secondaryPromptAnswer',
                          'voiceIntroLabel', 'voiceIntroSeconds',
                          'photoUrl', 'galleryPhotos',
                          'phoneVerified', 'photoVerified', 'idVerified', 'discoverable', 'compatibilityHighlights',
+                         'datingIntentions', 'childrenStatus', 'familyPlans',
+                         'drugs', 'smoking', 'marijuana', 'drinking', 'politics', 'datingPreferences',
+                         'religionId', 'branchId', 'schoolId', 'secondarySchoolIds',
+                         'beliefs', 'religiousPractices', 'religiousImportance', 'marriageIntention',
+                         'familyExpectations', 'languagePreferences',
+                         'cachedProfileEmbedding', 'embeddingTextHash', 'embeddingModelId',
                          'isSynthetic', 'seedBatchId', 'syntheticScenario',
                          'preferredAgeMin', 'preferredAgeMax', 'preferredMaxDistanceKm',
                          'createdByUid', 'createdAt', 'updatedAt'
@@ -346,11 +452,18 @@ service cloud.firestore {
                          'heritage', 'primaryNationality', 'dualNationality', 'hometown',
                          'occupation', 'companyOrStudio', 'education', 'almaMater',
                          'cityName', 'neighborhoodName', 'latitude', 'longitude',
+                         'geohash', 'locationPrecision', 'mapDiscoveryEnabled', 'locationExpiresAt',
                          'lifestyleTags', 'promptQuestion', 'promptAnswer',
                          'secondaryPromptQuestion', 'secondaryPromptAnswer',
                          'voiceIntroLabel', 'voiceIntroSeconds',
                          'photoUrl', 'galleryPhotos',
                          'phoneVerified', 'photoVerified', 'idVerified', 'discoverable', 'compatibilityHighlights',
+                         'datingIntentions', 'childrenStatus', 'familyPlans',
+                         'drugs', 'smoking', 'marijuana', 'drinking', 'politics', 'datingPreferences',
+                         'religionId', 'branchId', 'schoolId', 'secondarySchoolIds',
+                         'beliefs', 'religiousPractices', 'religiousImportance', 'marriageIntention',
+                         'familyExpectations', 'languagePreferences',
+                         'cachedProfileEmbedding', 'embeddingTextHash', 'embeddingModelId',
                          'seedBatchId', 'syntheticScenario',
                          'preferredAgeMin', 'preferredAgeMax', 'preferredMaxDistanceKm',
                          'updatedAt'
@@ -457,7 +570,9 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'senderUid', 'participantUids', 'text', 'messageType',
-                           'audioDurationSeconds', 'createdAt'
+                           'audioDurationSeconds', 'datePlanVenueId', 'datePlanVenueName',
+                           'datePlanVenueCategory', 'datePlanAddress', 'datePlanLat',
+                           'datePlanLon', 'datePlanTimeLabel', 'datePlanStatus', 'createdAt'
                          ]) &&
                          isValidMessage(incoming()) &&
                          incoming().senderUid == request.auth.uid &&
@@ -467,6 +582,20 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    // 5. Religious Ontology Registry Overlay (read-only for signed-in users; server/admin writes only)
+    match /religious_ontology/{conceptId} {
+      allow get: if isSignedIn() && isValidId(conceptId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 6. Server-Side Cached Pairwise Compatibility Scores (strict participant-only read; server writes only)
+    match /compatibility_scores/{scoreId} {
+      allow get: if isSignedIn() && isValidId(scoreId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+      allow write: if false;
     }
   }
 }

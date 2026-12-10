@@ -2,7 +2,10 @@ package com.example
 
 import com.example.data.OrynDemoSeedData
 import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.model.DatingPreferenceCategory
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.PreferenceCategoryFilter
 import com.example.domain.model.UserAccount
 import com.example.domain.model.defaultInterestedInForGender
 import org.junit.Assert.assertEquals
@@ -113,5 +116,133 @@ class OrynCompatibilityEngineTest {
             excludedUids = emptySet()
         )
         assertTrue(ranked.isEmpty())
+    }
+
+    @Test
+    fun `height and education dealbreakers filter mismatches while flexible keeps them`() {
+        val myProfile = DiscoveryProfile(
+            userId = "custom_man_prefs",
+            displayName = "Zayd",
+            age = 30L,
+            gender = "Man",
+            interestedIn = listOf("Woman"),
+            latitude = 51.5203,
+            longitude = -0.1554
+        )
+        val tallPostgradWoman = DiscoveryProfile(
+            userId = "w_match",
+            displayName = "Nadia",
+            age = 28L,
+            gender = "Woman",
+            interestedIn = listOf("Man"),
+            heightCm = 172,
+            education = "Master's Degree",
+            latitude = 51.5203,
+            longitude = -0.1554,
+            discoverable = true
+        )
+        val shorterUndergradWoman = DiscoveryProfile(
+            userId = "w_mismatch",
+            displayName = "Lina",
+            age = 27L,
+            gender = "Woman",
+            interestedIn = listOf("Man"),
+            heightCm = 158,
+            education = "Bachelor of Arts",
+            latitude = 51.5203,
+            longitude = -0.1554,
+            discoverable = true
+        )
+
+        val strictPrefs = DatingPreferences()
+            .withHeightUpdated(openToAll = false, minCm = 165, maxCm = 185, dealbreaker = true)
+            .withCategoryUpdated(
+                category = DatingPreferenceCategory.EDUCATION,
+                selectedValues = listOf("Postgrad"),
+                dealbreaker = true
+            )
+        val strictAccount = UserAccount(
+            userId = myProfile.userId,
+            minAge = 20,
+            maxAge = 45,
+            maxDistanceKm = 100,
+            openToAllTraditions = true,
+            datingPreferences = strictPrefs
+        )
+
+        val strictRanked = OrynCompatibilityEngine.filterAndRank(
+            account = strictAccount,
+            myProfile = myProfile,
+            candidates = listOf(tallPostgradWoman, shorterUndergradWoman),
+            excludedUids = emptySet()
+        )
+        assertEquals(listOf("w_match"), strictRanked.map { it.userId })
+
+        val flexibleAccount = strictAccount.copy(
+            datingPreferences = strictPrefs.copy(
+                heightDealbreaker = false,
+                education = PreferenceCategoryFilter(selectedValues = listOf("Postgrad"), dealbreaker = false)
+            )
+        )
+        val flexibleRanked = OrynCompatibilityEngine.filterAndRank(
+            account = flexibleAccount,
+            myProfile = myProfile,
+            candidates = listOf(tallPostgradWoman, shorterUndergradWoman),
+            excludedUids = emptySet()
+        )
+        assertEquals(setOf("w_match", "w_mismatch"), flexibleRanked.map { it.userId }.toSet())
+    }
+
+    @Test
+    fun `dating intentions, drinking, and politics dealbreakers filter generated pool candidates`() {
+        val myProfile = DiscoveryProfile(
+            userId = "custom_man_lifestyle",
+            displayName = "Zayd",
+            age = 30L,
+            gender = "Man",
+            interestedIn = listOf("Woman"),
+            latitude = 51.5203,
+            longitude = -0.1554
+        )
+        val generatedWomen = com.example.data.OrynFakePoolSeedData
+            .default100Records()
+            .map { it.profile }
+            .filter { it.gender == "Woman" }
+
+        val openAccount = UserAccount(
+            userId = myProfile.userId,
+            minAge = 18,
+            maxAge = 77,
+            maxDistanceKm = 500,
+            reachMode = "worldwide",
+            openToAllTraditions = true
+        )
+        val openRanked = OrynCompatibilityEngine.filterAndRank(
+            account = openAccount,
+            myProfile = myProfile,
+            candidates = generatedWomen,
+            excludedUids = emptySet()
+        )
+        assertTrue(openRanked.isNotEmpty())
+
+        val strictPrefs = DatingPreferences()
+            .withCategoryUpdated(
+                category = DatingPreferenceCategory.DATING_INTENTIONS,
+                selectedValues = listOf("Life partner"),
+                dealbreaker = true
+            )
+            .withCategoryUpdated(
+                category = DatingPreferenceCategory.DRINKING,
+                selectedValues = listOf("No"),
+                dealbreaker = true
+            )
+        val strictRanked = OrynCompatibilityEngine.filterAndRank(
+            account = openAccount.copy(datingPreferences = strictPrefs),
+            myProfile = myProfile,
+            candidates = generatedWomen,
+            excludedUids = emptySet()
+        )
+        assertTrue(strictRanked.size < openRanked.size)
+        assertTrue(strictRanked.all { it.datingIntentions == "Life partner" && it.drinking == "No" })
     }
 }

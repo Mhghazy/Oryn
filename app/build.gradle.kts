@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -21,6 +22,28 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val envProps = Properties().apply {
+      val exampleFile = rootProject.file(".env.example")
+      if (exampleFile.exists()) {
+        exampleFile.inputStream().use { load(it) }
+      }
+      val envFile = rootProject.file(".env")
+      if (envFile.exists()) {
+        envFile.inputStream().use { load(it) }
+      }
+    }
+    val mapboxAccessToken = (
+      envProps.getProperty("MAPBOX_ACCESS_TOKEN")?.takeIf {
+        rootProject.file(".env").exists() && it.isNotBlank()
+      }
+        ?: System.getenv("MAPBOX_ACCESS_TOKEN")?.takeIf { it.isNotBlank() }
+        ?: envProps.getProperty("MAPBOX_ACCESS_TOKEN")?.takeIf { it.isNotBlank() }
+        ?: ""
+      ).trim().removeSurrounding("\"").removeSurrounding("'")
+    resValue("string", "mapbox_access_token", mapboxAccessToken)
+    buildConfigField("boolean", "MAPBOX_NATIVE_SDK_ENABLED", "$enableMapboxNativeSdk")
+    buildConfigField("String", "MAPBOX_SDK_VERSION", "\"${libs.versions.mapboxMaps.get()}\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -63,6 +86,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -76,6 +100,22 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("MAPBOX_DOWNLOADS_TOKEN")
+  ignoreList.add("ENABLE_MAPBOX_NATIVE_SDK")
+}
+
+val enableMapboxNativeSdk: Boolean = run {
+  val envProps = Properties().apply {
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) {
+      envFile.inputStream().use { load(it) }
+    }
+  }
+  val flag = providers.gradleProperty("ENABLE_MAPBOX_NATIVE_SDK").orNull?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ENABLE_MAPBOX_NATIVE_SDK")?.takeIf { it.isNotBlank() }
+    ?: envProps.getProperty("ENABLE_MAPBOX_NATIVE_SDK")?.takeIf { it.isNotBlank() }
+    ?: "false"
+  flag.trim().equals("true", ignoreCase = true)
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -106,7 +146,7 @@ dependencies {
   // implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
+  implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   // implementation(libs.firebase.storage)
@@ -115,12 +155,16 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  // implementation(libs.firebase.appcheck.recaptcha)
-  // implementation(libs.firebase.appcheck.debug)
+  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.logging.interceptor)
+  if (enableMapboxNativeSdk) {
+    implementation(libs.mapbox.maps.ndk27)
+    implementation(libs.mapbox.maps.compose.ndk27)
+  }
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)

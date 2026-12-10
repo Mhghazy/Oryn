@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.OrynFakePoolSeedData
 import com.example.domain.CompatibilityEvaluation
+import com.example.domain.location.LocationPrivacyEngine
+import com.example.domain.model.DiscoverViewMode
 import com.example.domain.model.DiscoveryProfile
 import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynAmber
@@ -65,14 +67,15 @@ import com.example.ui.theme.OrynTerracottaSoft
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.DiscoverFeedBundle
 import com.example.ui.viewmodel.VirtualDiscoverPerspective
+import com.oryn.app.core.util.Haversine
 
 @Composable
 fun DiscoverVirtualMatchBar(
     bundle: DiscoverFeedBundle,
-    showAllMatchesList: Boolean,
+    viewMode: DiscoverViewMode,
     showDebugControls: Boolean,
     isSyncingFakePool: Boolean = false,
-    onToggleViewMode: (Boolean) -> Unit,
+    onSelectViewMode: (DiscoverViewMode) -> Unit,
     onSelectPerspective: (VirtualDiscoverPerspective) -> Unit,
     onToggleSyntheticPool: (Boolean) -> Unit,
     onToggleWorldwide: (Boolean) -> Unit,
@@ -175,8 +178,8 @@ fun DiscoverVirtualMatchBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
-                    selected = showAllMatchesList,
-                    onClick = { onToggleViewMode(true) },
+                    selected = viewMode == DiscoverViewMode.LIST,
+                    onClick = { onSelectViewMode(DiscoverViewMode.LIST) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ViewList,
@@ -193,8 +196,8 @@ fun DiscoverVirtualMatchBar(
                     modifier = Modifier.testTag("discover_mode_all_matches")
                 )
                 FilterChip(
-                    selected = !showAllMatchesList,
-                    onClick = { onToggleViewMode(false) },
+                    selected = viewMode == DiscoverViewMode.DECK,
+                    onClick = { onSelectViewMode(DiscoverViewMode.DECK) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.ViewAgenda,
@@ -390,8 +393,13 @@ fun DiscoverAllMatchRowCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = OrynUmber
                     )
+                    val maskedPlace = LocationPrivacyEngine.displayNeighborhoodFor(profile)
+                    val fuzzyDistance = Haversine.approximateDistanceLabel(
+                        distanceKm.toDouble(),
+                        profile.locationPrecision
+                    )
                     Text(
-                        text = "${profile.faithHierarchyLabel()} • ${profile.neighborhoodName.ifBlank { profile.cityName }}, ${profile.cityName} (~$distanceKm km)",
+                        text = "${profile.faithHierarchyLabel()} • $maskedPlace • $fuzzyDistance",
                         style = MaterialTheme.typography.bodySmall,
                         color = OrynInk,
                         maxLines = 1,
@@ -462,6 +470,18 @@ fun DiscoverAllMatchRowCard(
 
                 evaluation.reasons.firstOrNull()?.let { reason ->
                     OrynTagPill(text = reason, containerColor = OrynSageSoft, contentColor = OrynSage)
+                }
+
+                if (profile.datingIntentions.isNotBlank()) {
+                    OrynTagPill(text = profile.datingIntentions, containerColor = OrynLinen, contentColor = OrynInk)
+                }
+                val prefsCount = profile.datingPreferences.configuredCount()
+                if (prefsCount > 0) {
+                    OrynTagPill(
+                        text = "$prefsCount dating prefs",
+                        containerColor = OrynTerracottaSoft,
+                        contentColor = OrynEspresso
+                    )
                 }
             }
 

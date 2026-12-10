@@ -2,6 +2,7 @@ package com.example.debug
 
 import com.example.data.OrynFakePoolSeedData
 import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
 import com.google.firebase.firestore.DocumentSnapshot
@@ -13,7 +14,8 @@ data class SyntheticRecordWrapper(
     val isSynthetic: Boolean,
     val preferredAgeMin: Int,
     val preferredAgeMax: Int,
-    val preferredMaxDistanceKm: Int
+    val preferredMaxDistanceKm: Int,
+    val datingPreferences: DatingPreferences = profile.datingPreferences
 )
 
 data class ScenarioDiagnosticResult(
@@ -45,7 +47,8 @@ object SyntheticScenarioSuite {
             isSynthetic = true,
             preferredAgeMin = (doc.getLong("preferredAgeMin") ?: 18L).toInt(),
             preferredAgeMax = (doc.getLong("preferredAgeMax") ?: 77L).toInt(),
-            preferredMaxDistanceKm = (doc.getLong("preferredMaxDistanceKm") ?: 80L).toInt()
+            preferredMaxDistanceKm = (doc.getLong("preferredMaxDistanceKm") ?: 80L).toInt(),
+            datingPreferences = profile.datingPreferences
         )
     }
 
@@ -62,7 +65,8 @@ object SyntheticScenarioSuite {
                 isSynthetic = rec.isSynthetic,
                 preferredAgeMin = rec.preferredAgeMin,
                 preferredAgeMax = rec.preferredAgeMax,
-                preferredMaxDistanceKm = rec.preferredMaxDistanceKm
+                preferredMaxDistanceKm = rec.preferredMaxDistanceKm,
+                datingPreferences = rec.datingPreferences
             )
         }
 

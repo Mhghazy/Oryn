@@ -62,6 +62,19 @@ data class ProfilePromptItem(
 
 @Keep
 @IgnoreExtraProperties
+data class SavedDateVenue(
+    val venueId: String = "",
+    val name: String = "",
+    val category: String = "cafe",
+    val address: String = "",
+    val cityName: String = "London",
+    val latitude: Double = 51.5203,
+    val longitude: Double = -0.1554,
+    val rating: Double = 4.7
+)
+
+@Keep
+@IgnoreExtraProperties
 data class UserAccount(
     @DocumentId val id: String = "",
     val userId: String = "",
@@ -87,7 +100,19 @@ data class UserAccount(
     val targetSubregions: List<String> = listOf("London & South East"),
     val acceptedTraditions: List<String> = emptyList(),
     val acceptedBranches: List<String> = emptyList(),
+    val acceptedSchools: List<String> = emptyList(),
+    val rejectedTraditions: List<String> = emptyList(),
+    val rejectedBranches: List<String> = emptyList(),
+    val rejectedSchools: List<String> = emptyList(),
+    val requiredBeliefs: List<String> = emptyList(),
+    val requiredPractices: List<String> = emptyList(),
+    val acceptedMarriageIntentions: List<String> = emptyList(),
+    val requireSameReligion: Boolean = false,
+    val requireSameBranch: Boolean = false,
+    val requireSameSchool: Boolean = false,
+    val acceptUnknownReligiousDetails: Boolean = true,
     val openToAllTraditions: Boolean = true,
+    val scoringWeights: Map<String, Double> = emptyMap(),
     val verifiedMembersOnly: Boolean = false,
     val readReceiptsEnabled: Boolean = true,
     val quietHoursEnabled: Boolean = false,
@@ -110,8 +135,15 @@ data class UserAccount(
     val neighborhoodName: String = "Marylebone",
     val covenantAccepted: Boolean = true,
     val onboardingComplete: Boolean = false,
+    val mapDiscoveryEnabled: Boolean = true,
+    val mapThemeMode: String = "auto", // auto | light | dark | immersive
+    val locationUpdatedAt: Long = 0L,
+    val locationExpiresAt: Long = 0L,
+    val datingPreferences: DatingPreferences = DatingPreferences(),
+    val favoriteVenues: List<SavedDateVenue> = emptyList(),
     val passedUids: List<String> = emptyList(),
     val blockedUids: List<String> = emptyList(),
+    val reportedUids: List<String> = emptyList(),
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -137,6 +169,10 @@ data class UserAccount(
             "global_first" -> "global_first"
             else -> "local_first"
         }
+        val sanitizedWeights = scoringWeights.entries
+            .filter { it.key.isNotBlank() && it.value.isFinite() && it.value >= 0.0 }
+            .take(12)
+            .associate { it.key.trim().take(40) to it.value.coerceIn(0.0, 10.0) }
         return mutableMapOf<String, Any>(
             "userId" to userId,
             "email" to email.trim().take(200),
@@ -161,7 +197,19 @@ data class UserAccount(
             "targetSubregions" to targetSubregions.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(25),
             "acceptedTraditions" to acceptedTraditions.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(15),
             "acceptedBranches" to acceptedBranches.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(20),
+            "acceptedSchools" to acceptedSchools.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(20),
+            "rejectedTraditions" to rejectedTraditions.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(15),
+            "rejectedBranches" to rejectedBranches.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(20),
+            "rejectedSchools" to rejectedSchools.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(20),
+            "requiredBeliefs" to requiredBeliefs.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(15),
+            "requiredPractices" to requiredPractices.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(15),
+            "acceptedMarriageIntentions" to acceptedMarriageIntentions.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(10),
+            "requireSameReligion" to requireSameReligion,
+            "requireSameBranch" to requireSameBranch,
+            "requireSameSchool" to requireSameSchool,
+            "acceptUnknownReligiousDetails" to acceptUnknownReligiousDetails,
             "openToAllTraditions" to openToAllTraditions,
+            "scoringWeights" to sanitizedWeights,
             "verifiedMembersOnly" to verifiedMembersOnly,
             "readReceiptsEnabled" to readReceiptsEnabled,
             "quietHoursEnabled" to quietHoursEnabled,
@@ -184,8 +232,29 @@ data class UserAccount(
             "neighborhoodName" to neighborhoodName.trim().take(100),
             "covenantAccepted" to covenantAccepted,
             "onboardingComplete" to onboardingComplete,
+            "mapDiscoveryEnabled" to mapDiscoveryEnabled,
+            "mapThemeMode" to when (mapThemeMode.trim().lowercase()) {
+                "light", "dark", "immersive" -> mapThemeMode.trim().lowercase()
+                else -> "auto"
+            },
+            "locationUpdatedAt" to locationUpdatedAt.coerceAtLeast(0L),
+            "locationExpiresAt" to locationExpiresAt.coerceAtLeast(0L),
+            "datingPreferences" to datingPreferences.toFirestoreMap(),
+            "favoriteVenues" to favoriteVenues.take(20).map { venue ->
+                mapOf(
+                    "venueId" to venue.venueId.take(128),
+                    "name" to venue.name.take(120),
+                    "category" to venue.category.take(32),
+                    "address" to venue.address.take(200),
+                    "cityName" to venue.cityName.take(100),
+                    "latitude" to venue.latitude.coerceIn(-90.0, 90.0),
+                    "longitude" to venue.longitude.coerceIn(-180.0, 180.0),
+                    "rating" to venue.rating.coerceIn(0.0, 5.0)
+                )
+            },
             "passedUids" to passedUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeLast(100),
             "blockedUids" to blockedUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeLast(100),
+            "reportedUids" to reportedUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeLast(100),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -230,6 +299,10 @@ data class DiscoveryProfile(
     val neighborhoodName: String = "Marylebone",
     val latitude: Double = 51.5203,
     val longitude: Double = -0.1554,
+    val geohash: String = "",
+    val locationPrecision: String = "neighborhood",
+    val mapDiscoveryEnabled: Boolean = true,
+    val locationExpiresAt: Long = 0L,
     val lifestyleTags: List<String> = emptyList(),
     val promptQuestion: String = "My non-negotiable on values and intentional life...",
     val promptAnswer: String = "",
@@ -244,6 +317,28 @@ data class DiscoveryProfile(
     val idVerified: Boolean = false,
     val discoverable: Boolean = true,
     val compatibilityHighlights: List<String> = emptyList(),
+    val datingIntentions: String = "",
+    val childrenStatus: String = "",
+    val familyPlans: String = "",
+    val drugs: String = "",
+    val smoking: String = "",
+    val marijuana: String = "",
+    val drinking: String = "",
+    val politics: String = "",
+    val datingPreferences: DatingPreferences = DatingPreferences(),
+    val religionId: String = "",
+    val branchId: String = "",
+    val schoolId: String = "",
+    val secondarySchoolIds: List<String> = emptyList(),
+    val beliefs: List<String> = emptyList(),
+    val religiousPractices: List<String> = emptyList(),
+    val religiousImportance: String = "",
+    val marriageIntention: String = "",
+    val familyExpectations: List<String> = emptyList(),
+    val languagePreferences: List<String> = listOf("English"),
+    val cachedProfileEmbedding: List<Double> = emptyList(),
+    val embeddingTextHash: String = "",
+    val embeddingModelId: String = "",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -327,9 +422,27 @@ data class DiscoveryProfile(
             "education" to education.trim().take(80),
             "almaMater" to almaMater.trim().take(80),
             "cityName" to cityName.trim().ifBlank { "London" }.take(100),
-            "neighborhoodName" to neighborhoodName.trim().take(100),
+            "neighborhoodName" to if (locationPrecision.equals("city", ignoreCase = true) || locationPrecision.equals("regional", ignoreCase = true)) {
+                ""
+            } else {
+                neighborhoodName.trim().take(100)
+            },
             "latitude" to latitude.coerceIn(-90.0, 90.0),
             "longitude" to longitude.coerceIn(-180.0, 180.0),
+            "geohash" to geohash.ifBlank {
+                com.oryn.app.core.util.GeohashHelper.encode(
+                    latitude.coerceIn(-90.0, 90.0),
+                    longitude.coerceIn(-180.0, 180.0),
+                    precision = 5
+                )
+            }.take(12),
+            "locationPrecision" to when (locationPrecision.trim().lowercase()) {
+                "city" -> "city"
+                "regional", "commute" -> "regional"
+                else -> "neighborhood"
+            },
+            "mapDiscoveryEnabled" to mapDiscoveryEnabled,
+            "locationExpiresAt" to locationExpiresAt.coerceAtLeast(0L),
             "lifestyleTags" to lifestyleTags.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(12),
             "promptQuestion" to promptQuestion.trim().take(120),
             "promptAnswer" to promptAnswer.trim().take(400),
@@ -344,6 +457,28 @@ data class DiscoveryProfile(
             "idVerified" to idVerified,
             "discoverable" to discoverable,
             "compatibilityHighlights" to compatibilityHighlights.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct().take(6),
+            "datingIntentions" to datingIntentions.trim().take(60),
+            "childrenStatus" to childrenStatus.trim().take(60),
+            "familyPlans" to familyPlans.trim().take(60),
+            "drugs" to drugs.trim().take(40),
+            "smoking" to smoking.trim().take(40),
+            "marijuana" to marijuana.trim().take(40),
+            "drinking" to drinking.trim().take(40),
+            "politics" to politics.trim().take(40),
+            "datingPreferences" to datingPreferences.toFirestoreMap(),
+            "religionId" to religionId.trim().take(64),
+            "branchId" to branchId.trim().take(64),
+            "schoolId" to schoolId.trim().take(64),
+            "secondarySchoolIds" to secondarySchoolIds.map { it.trim().take(64) }.filter { it.isNotEmpty() }.distinct().take(8),
+            "beliefs" to beliefs.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(15),
+            "religiousPractices" to religiousPractices.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(15),
+            "religiousImportance" to religiousImportance.trim().take(48),
+            "marriageIntention" to marriageIntention.trim().take(60),
+            "familyExpectations" to familyExpectations.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(12),
+            "languagePreferences" to languagePreferences.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(8),
+            "cachedProfileEmbedding" to cachedProfileEmbedding.filter { it.isFinite() }.take(256),
+            "embeddingTextHash" to embeddingTextHash.trim().take(80),
+            "embeddingModelId" to embeddingModelId.trim().take(64),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -411,7 +546,8 @@ data class MatchThread(
     val updatedAt: Timestamp? = null
 ) {
     fun partnerUid(myUid: String): String = if (userAId == myUid) userBId else userAId
-    fun partnerName(myUid: String): String = if (userAId == myUid) userBName else userAName
+    fun partnerName(myUid: String): String =
+        (if (userAId == myUid) userBName else userAName).ifBlank { "Oryn Member" }
     fun partnerPhoto(myUid: String): String = if (userAId == myUid) userBPhoto else userAPhoto
 }
 
@@ -422,11 +558,19 @@ data class ChatMessage(
     val senderUid: String = "",
     val participantUids: List<String> = emptyList(),
     val text: String = "",
-    val messageType: String = "text", // text | prompt_reply | voice_note | call_invite | game_invite | kind_closure
+    val messageType: String = "text", // text | prompt_reply | voice_note | call_invite | game_invite | kind_closure | date_plan
     val audioDurationSeconds: Int = 0,
     val audioWaveform: List<Float> = emptyList(),
     val callAccepted: Boolean = false,
     val replyToQuote: String = "",
+    val datePlanVenueId: String = "",
+    val datePlanVenueName: String = "",
+    val datePlanVenueCategory: String = "",
+    val datePlanAddress: String = "",
+    val datePlanLat: Double = 0.0,
+    val datePlanLon: Double = 0.0,
+    val datePlanTimeLabel: String = "",
+    val datePlanStatus: String = "", // proposed | accepted | alternative_suggested
     val createdAt: Timestamp? = null
 )
 
@@ -451,7 +595,8 @@ data class SignUpDraft(
     val email: String = "",
     val phoneNumber: String = "",
     val isVirtualEmailAlias: Boolean = false,
-    val acceptedPledge: Boolean = false
+    val acceptedPledge: Boolean = false,
+    val datingPreferences: DatingPreferences = DatingPreferences()
 )
 
 enum class RecoveryStep {

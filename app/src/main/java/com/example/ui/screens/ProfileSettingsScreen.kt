@@ -66,6 +66,8 @@ import com.example.data.signOutFromOryn
 import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
+import com.example.ui.components.DatingPreferencesModalSheet
+import com.example.ui.components.DatingPreferencesSummaryCard
 import com.example.ui.components.OrynAvatarCircle
 import com.example.ui.components.OrynEditorialCard
 import com.example.ui.components.OrynInputField
@@ -85,6 +87,7 @@ import com.example.ui.theme.OrynSand
 import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.OrynViewModel
+import com.oryn.app.core.util.GeohashHelper
 import kotlin.math.roundToLong
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -96,6 +99,7 @@ fun ProfileSettingsScreen(
     isLocalSession: Boolean = false,
     onOpenAppSettings: () -> Unit = {},
     onOpenAccountRecovery: () -> Unit = {},
+    onOpenMatchChat: (String) -> Unit = {},
     onSignOutLocal: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -114,6 +118,7 @@ fun ProfileSettingsScreen(
     var showEditProfileSheet by remember { mutableStateOf(false) }
     var showIdScannerSheet by remember { mutableStateOf(false) }
     var showMapboxSheet by remember { mutableStateOf(false) }
+    var showDatingPrefsSheet by remember { mutableStateOf(false) }
     var showPhoneVerifyDialog by remember { mutableStateOf(false) }
 
     var minAge by remember(account.minAge) { mutableFloatStateOf(account.minAge.toFloat()) }
@@ -275,8 +280,13 @@ fun ProfileSettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = OrynEspresso
                 )
+                val countriesSummary = if ("ALL" in account.targetCountries) {
+                    "All Countries (Global)"
+                } else {
+                    account.targetCountries.joinToString(", ")
+                }
                 Text(
-                    text = "Countries: ${account.targetCountries.joinToString(", ")} • Precision: ${account.locationPrecision.replaceFirstChar { it.uppercase() }}",
+                    text = "Countries: $countriesSummary • Precision: ${account.locationPrecision.replaceFirstChar { it.uppercase() }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = OrynUmber
                 )
@@ -294,6 +304,13 @@ fun ProfileSettingsScreen(
         OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("DISCOVERY & PRIVACY CONTROLS", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+                Spacer(modifier = Modifier.height(12.dp))
+
+                DatingPreferencesSummaryCard(
+                    preferences = account.datingPreferences,
+                    onOpenPreferences = { showDatingPrefsSheet = true },
+                    testTag = "profile_dating_preferences_button"
+                )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -467,16 +484,33 @@ fun ProfileSettingsScreen(
             isSearching = isSearchingPlaces,
             isSaving = isSaving,
             onDismiss = { showMapboxSheet = false },
+            onOpenMatchChat = onOpenMatchChat,
             onApplyZone = { updatedAcc ->
+                val effectiveMapOptIn = updatedAcc.mapDiscoveryEnabled && !updatedAcc.discreetMode
                 viewModel.updateAccountAndProfile(
                     updatedAcc,
                     profile.copy(
                         latitude = updatedAcc.latitude,
                         longitude = updatedAcc.longitude,
                         cityName = updatedAcc.cityName,
-                        neighborhoodName = updatedAcc.neighborhoodName
-                    )
+                        neighborhoodName = updatedAcc.neighborhoodName,
+                        geohash = GeohashHelper.encode(updatedAcc.latitude, updatedAcc.longitude, 5),
+                        locationPrecision = updatedAcc.locationPrecision,
+                        mapDiscoveryEnabled = effectiveMapOptIn
+                    ),
+                    bannerFeedback = "Privacy Halo & Geographic Reach saved"
                 )
+            }
+        )
+    }
+
+    if (showDatingPrefsSheet) {
+        DatingPreferencesModalSheet(
+            initialPreferences = account.datingPreferences,
+            isSaving = isSaving,
+            onDismiss = { showDatingPrefsSheet = false },
+            onSavePreferences = { updatedPrefs ->
+                viewModel.updateDatingPreferences(updatedPrefs)
             }
         )
     }

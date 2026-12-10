@@ -8,7 +8,11 @@
     <string name="nav_discover">Discover</string>
     <string name="nav_likes">Likes</string>
     <string name="nav_matches">Matches</string>
+    <string name="nav_ai_matchmaker">Matchmaker</string>
     <string name="nav_profile">Profile</string>
+    <string name="ai_matchmaker_title">ORYN AI Matchmaker</string>
+    <string name="ai_matchmaker_subtitle">Conversational preference coaching &amp; values-aligned discovery</string>
+    <string name="ai_mic_permission_rationale">Microphone access lets you speak naturally with the ORYN AI Matchmaker in Arabic or English. No raw audio is stored.</string>
     <string name="action_pass">Pass</string>
     <string name="action_connect">Connect with Intention</string>
     <string name="action_send_note">Send Note</string>
