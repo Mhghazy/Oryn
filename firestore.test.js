@@ -50,8 +50,58 @@ function validFullUserAccount(uid, now) {
     requireSameReligion: false,
     requireSameBranch: false,
     requireSameSchool: false,
-    acceptUnknownReligiousDetails: true,
+    acceptUnknownReligiousDetails: false,
+    allowPartialReligiousHierarchyMatch: true,
     openToAllTraditions: false,
+    preferredHijabStatus: "Hijab",
+    hijabMandatory: true,
+    preferredNationalities: ["SYR", "EGY", "MAR"],
+    nationalityMandatory: true,
+    preferredOriginLocations: [
+      {
+        region: "Middle East",
+        countryIso3: "SYR",
+        countryName: "Syria",
+        adminDivision: "Damascus Governorate",
+        city: "Damascus",
+        district: "",
+      },
+    ],
+    originLocationMandatory: false,
+    preferredResidenceLocations: [
+      {
+        region: "Middle East",
+        countryIso3: "EGY",
+        countryName: "Egypt",
+        adminDivision: "Cairo Governorate",
+        city: "Cairo",
+        district: "Maadi",
+      },
+    ],
+    residenceLocationMandatory: true,
+    preferredCompoundGeoQueries: [
+      {
+        nationalities: ["SYR", "MAR"],
+        targetLocations: [
+          {
+            region: "Middle East",
+            countryIso3: "EGY",
+            countryName: "Egypt",
+            adminDivision: "Cairo Governorate",
+            city: "Cairo",
+            district: "",
+          },
+        ],
+        locationScope: "residence",
+      },
+    ],
+    compoundGeoMandatory: false,
+    preferredMaritalStatuses: ["Single", "Divorced"],
+    maritalStatusMandatory: false,
+    acceptedLanguages: ["Arabic", "English"],
+    languageMandatory: true,
+    marriageIntentionMandatory: true,
+    childrenMandatory: false,
     scoringWeights: {},
     verifiedMembersOnly: true,
     readReceiptsEnabled: true,
@@ -163,6 +213,29 @@ function validFullProfile(uid, displayName, now, discoverable = true) {
       heightMaxCm: 194,
       heightDealbreaker: false,
     },
+    hijabStatus: "Hijab",
+    hasChildren: false,
+    childrenCount: 0,
+    willingToMarryWithChildren: "Open",
+    nationalities: ["EGY", "GBR"],
+    originGeo: {
+      region: "Middle East",
+      countryIso3: "EGY",
+      countryName: "Egypt",
+      adminDivision: "Cairo Governorate",
+      city: "Cairo",
+      district: "Zamalek",
+    },
+    residenceGeo: {
+      region: "Europe",
+      countryIso3: "GBR",
+      countryName: "United Kingdom",
+      adminDivision: "Greater London",
+      city: "London",
+      district: "Marylebone",
+    },
+    nativeLanguage: "Arabic",
+    spokenLanguages: ["Arabic", "English"],
     religionId: "rel_islam",
     branchId: "branch_islam_sunni",
     schoolId: "school_islam_hanafi",
@@ -170,9 +243,9 @@ function validFullProfile(uid, displayName, now, discoverable = true) {
     beliefs: ["belief_monotheism", "belief_family_sacred"],
     religiousPractices: ["practice_regular_prayer", "practice_halal_dining"],
     religiousImportance: "Core Pillar",
-    marriageIntention: "Life partner",
+    marriageIntention: "Marriage within 1 year",
     familyExpectations: ["Shared partnership", "Faith-centered home"],
-    languagePreferences: ["English", "Arabic"],
+    languagePreferences: ["Arabic", "English"],
     cachedProfileEmbedding: [],
     embeddingTextHash: "",
     embeddingModelId: "oryn-multilingual-lexicon-v1",
@@ -823,3 +896,88 @@ test("AI Matchmaker private memory & conversations: owner-only create/update/lis
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_conversations").doc("turn_1").delete());
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("ai_profile").doc("current").delete());
 });
+
+test("Marriage-only, Hijab, 5-tier Geo & Nationality rules: valid sync succeeds and invalid values fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 4000);
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validFullUserAccount(ALICE_UID, now)));
+  await assertSucceeds(aliceDb.collection("profiles").doc(ALICE_UID).set(validFullProfile(ALICE_UID, "Maya", now, true)));
+
+  // Valid marriage-specific profile update (Undisclosed hijab, children count, 10 languages, 5-tier residenceGeo)
+  await assertSucceeds(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      hijabStatus: "Undisclosed",
+      hasChildren: true,
+      childrenCount: 2,
+      willingToMarryWithChildren: "Yes",
+      nationalities: ["SYR", "EGY"],
+      residenceGeo: {
+        region: "Middle East",
+        countryIso3: "EGY",
+        countryName: "Egypt",
+        adminDivision: "Cairo Governorate",
+        city: "Cairo",
+        district: "New Cairo",
+      },
+      languagePreferences: ["Arabic", "English", "French", "Turkish", "Urdu", "German", "Spanish", "Malay", "Indonesian", "Italian"],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Invalid hijabStatus enum fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      hijabStatus: "Maybe",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Out-of-bounds childrenCount fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      childrenCount: -1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      childrenCount: 25,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Invalid willingToMarryWithChildren value fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      willingToMarryWithChildren: "Casual",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Invalid preferredHijabStatus in UserAccount fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      preferredHijabStatus: "Always",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Ghost field in UserAccount fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      unknownMarriageFlag: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Bob cannot modify Alice's marriage preferences
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      hijabMandatory: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+

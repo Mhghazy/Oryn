@@ -13,8 +13,8 @@ object GenderPartitioner {
         rawGender.trim().lowercase()
 
     fun parseBinaryPartition(rawGender: String): BinaryPartition? = when (normalizeGender(rawGender)) {
-        "man" -> BinaryPartition.MAN
-        "woman" -> BinaryPartition.WOMAN
+        "man", "male" -> BinaryPartition.MAN
+        "woman", "female" -> BinaryPartition.WOMAN
         else -> null
     }
 

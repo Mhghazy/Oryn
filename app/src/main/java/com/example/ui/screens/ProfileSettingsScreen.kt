@@ -119,6 +119,7 @@ fun ProfileSettingsScreen(
     var showIdScannerSheet by remember { mutableStateOf(false) }
     var showMapboxSheet by remember { mutableStateOf(false) }
     var showDatingPrefsSheet by remember { mutableStateOf(false) }
+    var showMarriageEligibilitySheet by remember { mutableStateOf(false) }
     var showPhoneVerifyDialog by remember { mutableStateOf(false) }
 
     var minAge by remember(account.minAge) { mutableFloatStateOf(account.minAge.toFloat()) }
@@ -311,6 +312,13 @@ fun ProfileSettingsScreen(
                     onOpenPreferences = { showDatingPrefsSheet = true },
                     testTag = "profile_dating_preferences_button"
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                OrynOutlinedButton(
+                    text = "Strict Marriage & Geo Criteria",
+                    leadingIcon = Icons.Filled.Edit,
+                    onClick = { showMarriageEligibilitySheet = true },
+                    modifier = Modifier.fillMaxWidth().testTag("profile_marriage_eligibility_button")
+                )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -340,8 +348,8 @@ fun ProfileSettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 PrivacyToggleRow(
-                    title = "Open to All Worldviews",
-                    subtitle = "Suggest compatible introductions across traditions.",
+                    title = "Open to All Religions",
+                    subtitle = "Score religious compatibility across traditions without strict exclusion.",
                     checked = openToAllTraditions,
                     onCheckedChange = { openToAllTraditions = it }
                 )
@@ -513,6 +521,148 @@ fun ProfileSettingsScreen(
                 viewModel.updateDatingPreferences(updatedPrefs)
             }
         )
+    }
+
+    if (showMarriageEligibilitySheet) {
+        var draftMinAge by remember(account) { mutableFloatStateOf(account.minAge.toFloat()) }
+        var draftMaxAge by remember(account) { mutableFloatStateOf(account.maxAge.toFloat()) }
+        var draftOpenAll by remember(account) { mutableStateOf(account.openToAllTraditions) }
+        var draftAcceptedTraditions by remember(account) { mutableStateOf(account.acceptedTraditions) }
+        var draftVerifiedOnly by remember(account) { mutableStateOf(account.verifiedMembersOnly) }
+        var draftDatingPrefs by remember(account) { mutableStateOf(account.datingPreferences) }
+        var draftSameRel by remember(account) { mutableStateOf(account.requireSameReligion) }
+        var draftSameBranch by remember(account) { mutableStateOf(account.requireSameBranch) }
+        var draftSameSchool by remember(account) { mutableStateOf(account.requireSameSchool) }
+        var draftAcceptUnknown by remember(account) { mutableStateOf(account.acceptUnknownReligiousDetails) }
+        var draftPartialHierarchy by remember(account) { mutableStateOf(account.allowPartialReligiousHierarchyMatch) }
+        var draftPrefHijab by remember(account) { mutableStateOf(account.preferredHijabStatus) }
+        var draftHijabMandatory by remember(account) { mutableStateOf(account.hijabMandatory) }
+        var draftPrefNats by remember(account) { mutableStateOf(account.preferredNationalities) }
+        var draftNatMandatory by remember(account) { mutableStateOf(account.nationalityMandatory) }
+        var draftPrefRes by remember(account) { mutableStateOf(account.preferredResidenceLocations) }
+        var draftResMandatory by remember(account) { mutableStateOf(account.residenceLocationMandatory) }
+        var draftPrefOrig by remember(account) { mutableStateOf(account.preferredOriginLocations) }
+        var draftOrigMandatory by remember(account) { mutableStateOf(account.originLocationMandatory) }
+        var draftCompound by remember(account) { mutableStateOf(account.preferredCompoundGeoQueries) }
+        var draftCompoundMandatory by remember(account) { mutableStateOf(account.compoundGeoMandatory) }
+        var draftPrefMarital by remember(account) { mutableStateOf(account.preferredMaritalStatuses) }
+        var draftMaritalMandatory by remember(account) { mutableStateOf(account.maritalStatusMandatory) }
+        var draftAccLang by remember(account) { mutableStateOf(account.acceptedLanguages) }
+        var draftLangMandatory by remember(account) { mutableStateOf(account.languageMandatory) }
+        var draftIntentionMandatory by remember(account) { mutableStateOf(account.marriageIntentionMandatory) }
+        var draftChildrenMandatory by remember(account) { mutableStateOf(account.childrenMandatory) }
+
+        ModalBottomSheet(
+            onDismissRequest = { showMarriageEligibilitySheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = OrynCream
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OnboardingPartnerPrefsStepView(
+                    minAge = draftMinAge,
+                    maxAge = draftMaxAge,
+                    onAgeRangeChange = { a, b -> draftMinAge = a; draftMaxAge = b },
+                    openToAllTraditions = draftOpenAll,
+                    onOpenToAllChange = { draftOpenAll = it },
+                    acceptedTraditions = draftAcceptedTraditions,
+                    onToggleTradition = { t ->
+                        draftAcceptedTraditions = if (t in draftAcceptedTraditions) draftAcceptedTraditions - t else draftAcceptedTraditions + t
+                    },
+                    verifiedOnly = draftVerifiedOnly,
+                    onVerifiedOnlyChange = { draftVerifiedOnly = it },
+                    datingPreferences = draftDatingPrefs,
+                    onDatingPreferencesChange = { draftDatingPrefs = it },
+                    requireSameReligion = draftSameRel,
+                    onRequireSameReligionChange = { draftSameRel = it },
+                    requireSameBranch = draftSameBranch,
+                    onRequireSameBranchChange = { draftSameBranch = it },
+                    requireSameSchool = draftSameSchool,
+                    onRequireSameSchoolChange = { draftSameSchool = it },
+                    acceptUnknownReligiousDetails = draftAcceptUnknown,
+                    onAcceptUnknownReligiousDetailsChange = { draftAcceptUnknown = it },
+                    allowPartialReligiousHierarchyMatch = draftPartialHierarchy,
+                    onAllowPartialReligiousHierarchyMatchChange = { draftPartialHierarchy = it },
+                    preferredHijabStatus = draftPrefHijab,
+                    hijabMandatory = draftHijabMandatory,
+                    onPreferredHijabChange = { draftPrefHijab = it },
+                    onHijabMandatoryChange = { draftHijabMandatory = it },
+                    preferredNationalities = draftPrefNats,
+                    nationalityMandatory = draftNatMandatory,
+                    onPreferredNationalitiesChange = { draftPrefNats = it },
+                    onNationalityMandatoryChange = { draftNatMandatory = it },
+                    preferredResidenceLocations = draftPrefRes,
+                    residenceLocationMandatory = draftResMandatory,
+                    onPreferredResidenceLocationsChange = { draftPrefRes = it },
+                    onResidenceLocationMandatoryChange = { draftResMandatory = it },
+                    preferredOriginLocations = draftPrefOrig,
+                    originLocationMandatory = draftOrigMandatory,
+                    onPreferredOriginLocationsChange = { draftPrefOrig = it },
+                    onOriginLocationMandatoryChange = { draftOrigMandatory = it },
+                    preferredCompoundGeoQueries = draftCompound,
+                    compoundGeoMandatory = draftCompoundMandatory,
+                    onPreferredCompoundGeoQueriesChange = { draftCompound = it },
+                    onCompoundGeoMandatoryChange = { draftCompoundMandatory = it },
+                    preferredMaritalStatuses = draftPrefMarital,
+                    maritalStatusMandatory = draftMaritalMandatory,
+                    onPreferredMaritalStatusesChange = { draftPrefMarital = it },
+                    onMaritalStatusMandatoryChange = { draftMaritalMandatory = it },
+                    acceptedLanguages = draftAccLang,
+                    languageMandatory = draftLangMandatory,
+                    onAcceptedLanguagesChange = { draftAccLang = it },
+                    onLanguageMandatoryChange = { draftLangMandatory = it },
+                    marriageIntentionMandatory = draftIntentionMandatory,
+                    onMarriageIntentionMandatoryChange = { draftIntentionMandatory = it },
+                    childrenMandatory = draftChildrenMandatory,
+                    onChildrenMandatoryChange = { draftChildrenMandatory = it }
+                )
+
+                OrynPrimaryButton(
+                    text = "Save Partner Eligibility Criteria",
+                    isLoading = isSaving,
+                    onClick = {
+                        val updatedAccount = account.copy(
+                            minAge = draftMinAge.roundToLong(),
+                            maxAge = draftMaxAge.roundToLong(),
+                            openToAllTraditions = draftOpenAll,
+                            acceptedTraditions = draftAcceptedTraditions,
+                            verifiedMembersOnly = draftVerifiedOnly,
+                            datingPreferences = draftDatingPrefs,
+                            requireSameReligion = draftSameRel,
+                            requireSameBranch = draftSameBranch,
+                            requireSameSchool = draftSameSchool,
+                            acceptUnknownReligiousDetails = draftAcceptUnknown,
+                            allowPartialReligiousHierarchyMatch = draftPartialHierarchy,
+                            preferredHijabStatus = draftPrefHijab,
+                            hijabMandatory = draftHijabMandatory,
+                            preferredNationalities = draftPrefNats,
+                            nationalityMandatory = draftNatMandatory,
+                            preferredResidenceLocations = draftPrefRes.filter { it.hasAny() },
+                            residenceLocationMandatory = draftResMandatory,
+                            preferredOriginLocations = draftPrefOrig.filter { it.hasAny() },
+                            originLocationMandatory = draftOrigMandatory,
+                            preferredCompoundGeoQueries = draftCompound,
+                            compoundGeoMandatory = draftCompoundMandatory,
+                            preferredMaritalStatuses = draftPrefMarital,
+                            maritalStatusMandatory = draftMaritalMandatory,
+                            acceptedLanguages = draftAccLang,
+                            languageMandatory = draftLangMandatory,
+                            marriageIntentionMandatory = draftIntentionMandatory,
+                            childrenMandatory = draftChildrenMandatory
+                        )
+                        viewModel.updateAccountAndProfile(updatedAccount, profile, bannerFeedback = "Marriage & geo eligibility criteria saved")
+                        showMarriageEligibilitySheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("save_marriage_eligibility_button")
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
     }
 
     if (showPhoneVerifyDialog) {

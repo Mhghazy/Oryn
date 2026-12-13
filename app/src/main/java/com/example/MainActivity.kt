@@ -7,7 +7,13 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,16 +27,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -51,7 +59,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,11 +72,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,6 +123,7 @@ import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynCream
 import com.example.ui.theme.OrynEspresso
 import com.example.ui.theme.OrynLinen
+import com.example.ui.theme.OrynTerracotta
 import com.example.ui.theme.OrynTheme
 import com.example.ui.theme.OrynUmber
 import com.example.ui.viewmodel.OrynViewModel
@@ -422,14 +441,22 @@ private fun AuthenticatedOrynShell(
 
                 val tabs = listOf(
                     OrynNavTab(OrynRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore, "tab_discover"),
-                    OrynNavTab(OrynRoutes.AI_MATCHMAKER, "Matchmaker", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "tab_ai_agent"),
                     OrynNavTab(OrynRoutes.LIKES, "Likes", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "tab_likes"),
                     OrynNavTab(OrynRoutes.MATCHES, "Matches", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_matches"),
                     OrynNavTab(OrynRoutes.PROFILE, "Profile", Icons.Filled.Person, Icons.Outlined.Person, "tab_profile")
                 )
 
                 val showNavChrome = !(currentRoute == OrynRoutes.MATCHES && activeMatchId != null) &&
-                    currentRoute != OrynRoutes.SETTINGS
+                    currentRoute != OrynRoutes.SETTINGS &&
+                    currentRoute != OrynRoutes.AI_MATCHMAKER
+
+                val showFloatingAiButton = showNavChrome && (
+                    currentRoute == null ||
+                        currentRoute == OrynRoutes.DISCOVER ||
+                        currentRoute == OrynRoutes.LIKES ||
+                        currentRoute == OrynRoutes.MATCHES ||
+                        currentRoute == OrynRoutes.PROFILE
+                    )
 
                 fun navigateTab(route: String) {
                     navController.navigate(route) {
@@ -564,7 +591,8 @@ private fun AuthenticatedOrynShell(
                                                 onOpenMatchChat = { matchId ->
                                                     viewModel.openMatchChat(matchId)
                                                     navigateTab(OrynRoutes.MATCHES)
-                                                }
+                                                },
+                                                onClose = { navController.popBackStack() }
                                             )
                                         }
                                         composable(OrynRoutes.LIKES) {
@@ -604,7 +632,110 @@ private fun AuthenticatedOrynShell(
                             }
                         }
                     }
+
+                    if (showFloatingAiButton) {
+                        MovableFloatingAiSideButton(
+                            onClick = {
+                                navController.navigate(OrynRoutes.AI_MATCHMAKER) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MovableFloatingAiSideButton(
+    onClick: () -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val scope = rememberCoroutineScope()
+        val buttonWidthDp = 64.dp
+        val buttonHeightDp = 52.dp
+        val edgeMarginPx = with(density) { 10.dp.toPx() }
+        val buttonWidthPx = with(density) { buttonWidthDp.toPx() }
+        val buttonHeightPx = with(density) { buttonHeightDp.toPx() }
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val containerHeightPx = with(density) { maxHeight.toPx() }
+        val minY = with(density) { 80.dp.toPx() }
+        val maxY = (containerHeightPx - buttonHeightPx - with(density) { 96.dp.toPx() })
+            .coerceAtLeast(minY)
+        val rightSnapX = (containerWidthPx - buttonWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+
+        val offsetX = remember { Animatable(rightSnapX) }
+        val offsetY = remember { Animatable((containerHeightPx * 0.45f).coerceIn(minY, maxY)) }
+        var pinnedRight by remember { mutableStateOf(true) }
+
+        LaunchedEffect(containerWidthPx, containerHeightPx) {
+            val targetX = if (pinnedRight) rightSnapX else edgeMarginPx
+            offsetX.snapTo(targetX)
+            offsetY.snapTo(offsetY.value.coerceIn(minY, maxY))
+        }
+
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = OrynEspresso,
+            contentColor = OrynCream,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.5.dp, OrynTerracotta.copy(alpha = 0.75f)),
+            modifier = Modifier
+                .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
+                .size(width = buttonWidthDp, height = buttonHeightDp)
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(26.dp))
+                .semantics { contentDescription = "Open ORYN AI Matchmaker" }
+                .pointerInput(rightSnapX, edgeMarginPx, minY, maxY) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            val midX = (edgeMarginPx + rightSnapX) / 2f
+                            pinnedRight = offsetX.value >= midX
+                            val snapTargetX = if (pinnedRight) rightSnapX else edgeMarginPx
+                            scope.launch {
+                                offsetX.animateTo(
+                                    targetValue = snapTargetX,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.72f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            scope.launch {
+                                offsetX.snapTo((offsetX.value + dragAmount.x).coerceIn(edgeMarginPx, rightSnapX))
+                                offsetY.snapTo((offsetY.value + dragAmount.y).coerceIn(minY, maxY))
+                            }
+                        }
+                    )
+                }
+                .clickable(onClick = onClick)
+                .testTag("floating_ai_matchmaker_button")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = OrynCream,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(
+                    text = "AI",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = OrynCream
+                )
             }
         }
     }

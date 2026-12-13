@@ -1,15 +1,23 @@
 package com.example.domain.matching
 
+import com.example.domain.catalog.CompoundGeoNationalityRule
+import com.example.domain.catalog.GeoAddressTier
+import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.catalog.OrynFaithCatalog
 import com.example.domain.matching.ontology.ConceptCategory
 import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.matching.semantic.MultilingualNormalizer
+import com.example.domain.model.DatingPreferences
 
 /**
- * Evaluates mandatory reciprocal eligibility before any compatibility score is computed.
- * Eligible(m, w) = EligibleFromPerspective(m, w) AND EligibleFromPerspective(w, m).
+ * Stage 1 & Stage 2 Deterministic Eligibility Evaluator.
+ * Evaluates mandatory fail-closed eligibility before any compatibility score is computed.
  *
- * Uses canonical religious concept IDs from [ReligiousOntologyRegistry] so Arabic, English,
- * transliteration, and Arabizi labels resolve to the exact same constraint checks.
+ * Invariants:
+ * - Missing, blank, or "Undisclosed" required attributes ALWAYS exclude when a mandatory filter is active.
+ * - Casual / short-term dating intentions are strictly excluded across marriage matchmaking.
+ * - Zero automatic filter relaxation, fallback to incompatible candidates, or AI attribute guessing.
+ * - Hijab status is NEVER inferred from religion, nationality, or photos.
  */
 object MutualEligibilityEvaluator {
 
@@ -26,6 +34,7 @@ object MutualEligibilityEvaluator {
             reasons += EligibilityFailureReason.SELF_MATCH
         }
 
+        // Stage 1: Strict Gender Bipartition (M = Male/Man, W = Female/Woman)
         val seekerPart = GenderPartitioner.parseBinaryPartition(seeker.gender)
         val candidatePart = GenderPartitioner.parseBinaryPartition(candidate.gender)
         if (seekerPart == null || candidatePart == null) {
@@ -78,6 +87,14 @@ object MutualEligibilityEvaluator {
             }
         }
 
+        // Marriage-only invariant: strictly exclude casual / short-term intentions
+        val candIntention = candidate.marriageIntention.ifBlank { candidate.datingIntentions }.trim()
+        if (policy.rejectNonMarriageIntentions && candIntention.isNotBlank() &&
+            !DatingPreferences.isMarriageOnlyIntention(candIntention)
+        ) {
+            reasons += EligibilityFailureReason.CASUAL_INTENTION_REJECTED
+        }
+
         if (policy.enforceMutualAgeRange) {
             if (candidate.age !in seeker.minAge..seeker.maxAge) {
                 reasons += EligibilityFailureReason.AGE_OUT_OF_RANGE
@@ -96,6 +113,33 @@ object MutualEligibilityEvaluator {
             }
         }
 
+        // Mandatory Hijab Preference (applies explicitly to female candidates, never inferred)
+        val prefs = seeker.datingPreferences
+        if (policy.enforceHijabPreference && candidatePart == BinaryPartition.WOMAN) {
+            val requiredHijabSet = buildSet {
+                if (seeker.preferredHijabStatus.isNotBlank() &&
+                    !seeker.preferredHijabStatus.equals(OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE, ignoreCase = true)
+                ) {
+                    add(seeker.preferredHijabStatus.trim())
+                }
+                prefs.preferredHijabStatus.selectedValues
+                    .map { it.trim() }
+                    .filter {
+                        it.isNotEmpty() && !it.equals(OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE, ignoreCase = true)
+                    }
+                    .forEach { add(it) }
+            }
+            if (seeker.hijabMandatory && requiredHijabSet.isNotEmpty()) {
+                val candHijab = candidate.hijabStatus.trim()
+                if (candHijab.isBlank() || candHijab.equals(OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED, ignoreCase = true)) {
+                    reasons += EligibilityFailureReason.HIJAB_UNDISCLOSED_EXCLUDED
+                } else if (requiredHijabSet.none { it.equals(candHijab, ignoreCase = true) }) {
+                    reasons += EligibilityFailureReason.HIJAB_PREFERENCE_MISMATCH
+                }
+            }
+        }
+
+        // Religious Identity & Hierarchical Filters (MH-SMA concepts, fail-closed on undisclosed)
         val seekerRelId = seeker.resolvedReligionConceptId(ontology)
         val seekerBrId = seeker.resolvedBranchConceptId(ontology)
         val seekerSchId = seeker.resolvedSchoolConceptId(ontology)
@@ -215,15 +259,65 @@ object MutualEligibilityEvaluator {
             }
         }
 
-        if (policy.enforceMarriageIntentionConstraint && seeker.acceptedMarriageIntentions.isNotEmpty()) {
-            val candIntention = candidate.marriageIntention.ifBlank { candidate.datingIntentions }
-            if (candIntention.isBlank()) {
-                if (!seeker.acceptUnknownReligiousDetails) {
-                    reasons += EligibilityFailureReason.MARRIAGE_INTENTION_MISMATCH
+        // Independent Nationality, Adaptive 5-Level Geo & Compound Nationality+Location Queries
+        if (policy.enforceNationalityAndGeoFilters) {
+            if (seeker.nationalityMandatory && seeker.preferredNationalities.isNotEmpty()) {
+                if (candidate.nationalities.isEmpty()) {
+                    reasons += EligibilityFailureReason.NATIONALITY_MISSING_EXCLUDED
+                } else if (!sharesAnyNationality(candidate.nationalities, seeker.preferredNationalities)) {
+                    reasons += EligibilityFailureReason.NATIONALITY_MISMATCH
                 }
+            }
+            val originRules = seeker.preferredOriginLocations.filter { it.hasAny() }
+            if (seeker.originLocationMandatory && originRules.isNotEmpty()) {
+                if (!candidate.originGeo.hasAny() || originRules.none { candidate.originGeo.matchesQueryFailClosed(it) }) {
+                    reasons += EligibilityFailureReason.ORIGIN_GEO_MISMATCH
+                }
+            }
+            val residenceRules = seeker.preferredResidenceLocations.filter { it.hasAny() }
+            if (seeker.residenceLocationMandatory && residenceRules.isNotEmpty()) {
+                if (!candidate.residenceGeo.hasAny() || residenceRules.none { candidate.residenceGeo.matchesQueryFailClosed(it) }) {
+                    reasons += EligibilityFailureReason.RESIDENCE_GEO_MISMATCH
+                }
+            }
+            val compoundRules = seeker.preferredCompoundGeoQueries.filter {
+                it.nationalities.isNotEmpty() || it.targetLocations.any { loc -> loc.hasAny() }
+            }
+            if (seeker.compoundGeoMandatory && compoundRules.isNotEmpty()) {
+                val matchedCompound = compoundRules.any { rule -> matchesCompoundRuleFailClosed(candidate, rule) }
+                if (!matchedCompound) {
+                    reasons += EligibilityFailureReason.COMPOUND_GEO_NATIONALITY_MISMATCH
+                }
+            }
+        }
+
+        // Language Gate (fail-closed if mandatory and missing/mismatched)
+        if (policy.enforceLanguageFilters && seeker.languageMandatory && seeker.acceptedLanguages.isNotEmpty()) {
+            val candLangs = candidate.allLanguages().map { MultilingualNormalizer.normalize(it) }.filter { it.isNotEmpty() }.toSet()
+            if (candLangs.isEmpty()) {
+                reasons += EligibilityFailureReason.LANGUAGE_MISMATCH
+            } else {
+                val matched = seeker.acceptedLanguages.any { req ->
+                    MultilingualNormalizer.normalize(req) in candLangs
+                }
+                if (!matched) {
+                    reasons += EligibilityFailureReason.LANGUAGE_MISMATCH
+                }
+            }
+        }
+
+        // Marriage Intention Gate (fail-closed if mandatory and missing/mismatched)
+        val requiredMarriageIntentions = (seeker.acceptedMarriageIntentions + prefs.datingIntentions.selectedValues)
+            .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (policy.enforceMarriageIntentionConstraint &&
+            (seeker.marriageIntentionMandatory || prefs.datingIntentions.dealbreaker) &&
+            requiredMarriageIntentions.isNotEmpty()
+        ) {
+            if (candIntention.isBlank()) {
+                reasons += EligibilityFailureReason.MARRIAGE_INTENTION_MISMATCH
             } else {
                 val normCand = MultilingualNormalizer.normalize(candIntention)
-                val matched = seeker.acceptedMarriageIntentions.any {
+                val matched = requiredMarriageIntentions.any {
                     MultilingualNormalizer.normalize(it) == normCand
                 }
                 if (!matched) {
@@ -232,12 +326,25 @@ object MutualEligibilityEvaluator {
             }
         }
 
+        // Marital Status & Children / Willingness Gates (fail-closed)
+        if (policy.enforceMaritalAndChildrenFilters) {
+            if (seeker.maritalStatusMandatory && seeker.preferredMaritalStatuses.isNotEmpty()) {
+                if (candidate.maritalStatus.isBlank() ||
+                    seeker.preferredMaritalStatuses.none { it.equals(candidate.maritalStatus.trim(), ignoreCase = true) }
+                ) {
+                    reasons += EligibilityFailureReason.MARITAL_STATUS_MISMATCH
+                }
+            }
+        }
+
         if (policy.enforceLifeChapterDealbreaker) {
             val conflict = when {
                 seeker.acceptedLifeChapters.isNotEmpty() ->
-                    seeker.acceptedLifeChapters.none { it.equals(candidate.maritalStatus, ignoreCase = true) }
-                seeker.maritalStatus.isNotBlank() && candidate.maritalStatus.isNotBlank() ->
-                    !seeker.maritalStatus.equals(candidate.maritalStatus, ignoreCase = true)
+                    candidate.maritalStatus.isBlank() ||
+                        seeker.acceptedLifeChapters.none { it.equals(candidate.maritalStatus, ignoreCase = true) }
+                seeker.maritalStatus.isNotBlank() ->
+                    candidate.maritalStatus.isBlank() ||
+                        !seeker.maritalStatus.equals(candidate.maritalStatus, ignoreCase = true)
                 else -> false
             }
             if (conflict) {
@@ -245,41 +352,47 @@ object MutualEligibilityEvaluator {
             }
         }
 
+        // Fail-Closed Preference Dealbreakers
         if (policy.enforceDatingPreferenceDealbreakers) {
-            val prefs = seeker.datingPreferences
-            if (!prefs.heightOpenToAll && prefs.heightDealbreaker && candidate.heightCm > 0) {
+            if (!prefs.heightOpenToAll && prefs.heightDealbreaker) {
                 val minCm = prefs.heightMinCm.coerceIn(
-                    com.example.domain.model.DatingPreferences.DEFAULT_MIN_HEIGHT_CM,
-                    com.example.domain.model.DatingPreferences.DEFAULT_MAX_HEIGHT_CM
+                    DatingPreferences.DEFAULT_MIN_HEIGHT_CM,
+                    DatingPreferences.DEFAULT_MAX_HEIGHT_CM
                 )
                 val maxCm = prefs.heightMaxCm.coerceIn(
                     minCm,
-                    com.example.domain.model.DatingPreferences.DEFAULT_MAX_HEIGHT_CM
+                    DatingPreferences.DEFAULT_MAX_HEIGHT_CM
                 )
-                if (candidate.heightCm !in minCm..maxCm) {
+                if (candidate.heightCm <= 0 || candidate.heightCm !in minCm..maxCm) {
                     reasons += EligibilityFailureReason.HEIGHT_DEALBREAKER_MISMATCH
                 }
             }
-            if (prefs.datingIntentions.dealbreaker &&
-                prefs.datingIntentions.selectedValues.isNotEmpty() &&
-                candidate.datingIntentions.isNotBlank() &&
-                prefs.datingIntentions.selectedValues.none { it.equals(candidate.datingIntentions, ignoreCase = true) }
-            ) {
-                reasons += EligibilityFailureReason.DATING_INTENTIONS_DEALBREAKER_MISMATCH
+            if (prefs.children.dealbreaker && prefs.children.selectedValues.isNotEmpty()) {
+                val candChild = candidate.resolvedChildrenYesNo()
+                if (candChild.isBlank() ||
+                    prefs.children.selectedValues.none {
+                        DatingPreferences.normalizeChildrenStatusLabel(it).equals(candChild, ignoreCase = true)
+                    }
+                ) {
+                    reasons += EligibilityFailureReason.CHILDREN_DEALBREAKER_MISMATCH
+                }
             }
-            if (prefs.children.dealbreaker &&
-                prefs.children.selectedValues.isNotEmpty() &&
-                candidate.childrenStatus.isNotBlank() &&
-                prefs.children.selectedValues.none { it.equals(candidate.childrenStatus, ignoreCase = true) }
+            if (prefs.willingToMarryWithChildren.dealbreaker &&
+                prefs.willingToMarryWithChildren.selectedValues.isNotEmpty()
             ) {
-                reasons += EligibilityFailureReason.CHILDREN_DEALBREAKER_MISMATCH
+                val candWilling = candidate.willingToMarryWithChildren.trim()
+                if (candWilling.isBlank() ||
+                    prefs.willingToMarryWithChildren.selectedValues.none { it.equals(candWilling, ignoreCase = true) }
+                ) {
+                    reasons += EligibilityFailureReason.WILLING_WITH_CHILDREN_MISMATCH
+                }
             }
-            if (prefs.familyPlans.dealbreaker &&
-                prefs.familyPlans.selectedValues.isNotEmpty() &&
-                candidate.familyPlans.isNotBlank() &&
-                prefs.familyPlans.selectedValues.none { it.equals(candidate.familyPlans, ignoreCase = true) }
-            ) {
-                reasons += EligibilityFailureReason.FAMILY_PLANS_DEALBREAKER_MISMATCH
+            if (prefs.familyPlans.dealbreaker && prefs.familyPlans.selectedValues.isNotEmpty()) {
+                if (candidate.familyPlans.isBlank() ||
+                    prefs.familyPlans.selectedValues.none { it.equals(candidate.familyPlans.trim(), ignoreCase = true) }
+                ) {
+                    reasons += EligibilityFailureReason.FAMILY_PLANS_DEALBREAKER_MISMATCH
+                }
             }
             val substanceChecks = listOf(
                 prefs.drugs to candidate.drugs,
@@ -290,21 +403,20 @@ object MutualEligibilityEvaluator {
             if (substanceChecks.any { (filter, candidateValue) ->
                     filter.dealbreaker &&
                         filter.selectedValues.isNotEmpty() &&
-                        candidateValue.isNotBlank() &&
-                        filter.selectedValues.none { it.equals(candidateValue, ignoreCase = true) }
+                        (candidateValue.isBlank() || filter.selectedValues.none { it.equals(candidateValue.trim(), ignoreCase = true) })
                 }
             ) {
                 reasons += EligibilityFailureReason.LIFESTYLE_SUBSTANCE_DEALBREAKER_MISMATCH
             }
-            if (prefs.politics.dealbreaker &&
-                prefs.politics.selectedValues.isNotEmpty() &&
-                candidate.politics.isNotBlank() &&
-                prefs.politics.selectedValues.none { it.equals(candidate.politics, ignoreCase = true) }
-            ) {
-                reasons += EligibilityFailureReason.POLITICS_DEALBREAKER_MISMATCH
+            if (prefs.politics.dealbreaker && prefs.politics.selectedValues.isNotEmpty()) {
+                if (candidate.politics.isBlank() ||
+                    prefs.politics.selectedValues.none { it.equals(candidate.politics.trim(), ignoreCase = true) }
+                ) {
+                    reasons += EligibilityFailureReason.POLITICS_DEALBREAKER_MISMATCH
+                }
             }
-            if (prefs.education.dealbreaker && prefs.education.selectedValues.isNotEmpty() && candidate.education.isNotBlank()) {
-                if (!com.example.domain.model.DatingPreferences.matchesEducationPreference(
+            if (prefs.education.dealbreaker && prefs.education.selectedValues.isNotEmpty()) {
+                if (!DatingPreferences.matchesEducationPreference(
                         candidate.education,
                         prefs.education.selectedValues
                     )
@@ -340,6 +452,54 @@ object MutualEligibilityEvaluator {
         )
     }
 
+    fun sharesAnyNationality(candidateNats: Set<String>, preferredNats: Set<String>): Boolean {
+        if (preferredNats.isEmpty()) return true
+        if (candidateNats.isEmpty()) return false
+        val candNorms = candidateNats.flatMap { raw ->
+            val found = OrynCountriesCatalog.findByIsoOrName(raw)
+            listOfNotNull(
+                raw.trim().uppercase().takeIf { it.isNotEmpty() },
+                found?.iso3?.uppercase(),
+                found?.name?.uppercase()
+            )
+        }.toSet()
+        return preferredNats.any { pref ->
+            val found = OrynCountriesCatalog.findByIsoOrName(pref)
+            val keys = listOfNotNull(
+                pref.trim().uppercase().takeIf { it.isNotEmpty() },
+                found?.iso3?.uppercase(),
+                found?.name?.uppercase()
+            )
+            keys.any { it in candNorms }
+        }
+    }
+
+    fun matchesCompoundRuleFailClosed(
+        candidate: MatchingParticipant,
+        rule: CompoundGeoNationalityRule
+    ): Boolean {
+        if (rule.nationalities.isNotEmpty()) {
+            if (!sharesAnyNationality(candidate.nationalities, rule.nationalities.toSet())) {
+                return false
+            }
+        }
+        val activeLocs = rule.targetLocations.filter { it.hasAny() }
+        if (activeLocs.isNotEmpty()) {
+            val locationMatched = when (rule.locationScope.trim().lowercase()) {
+                "origin" -> candidate.originGeo.hasAny() &&
+                    activeLocs.any { candidate.originGeo.matchesQueryFailClosed(it) }
+                "any" -> activeLocs.any { loc ->
+                    (candidate.originGeo.hasAny() && candidate.originGeo.matchesQueryFailClosed(loc)) ||
+                        (candidate.residenceGeo.hasAny() && candidate.residenceGeo.matchesQueryFailClosed(loc))
+                }
+                else -> candidate.residenceGeo.hasAny() &&
+                    activeLocs.any { candidate.residenceGeo.matchesQueryFailClosed(it) }
+            }
+            if (!locationMatched) return false
+        }
+        return true
+    }
+
     private fun isUnknownOrMissing(
         rawValue: String,
         resolvedConceptId: String?,
@@ -350,7 +510,10 @@ object MutualEligibilityEvaluator {
             return true
         }
         val norm = MultilingualNormalizer.normalize(rawValue)
-        return norm in setOf("unknown", "not specified", "no particular school", "prefer not to say", "n/a", "none")
+        return norm in setOf(
+            "unknown", "not specified", "no particular school", "prefer not to say",
+            "prefer not to disclose", "undisclosed", "n/a", "none"
+        )
     }
 
     private fun conceptsEquivalent(

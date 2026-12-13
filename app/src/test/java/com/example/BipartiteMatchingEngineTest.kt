@@ -224,7 +224,7 @@ class BipartiteMatchingEngineTest {
     @Test
     fun `test E mandatory relationship intent mismatch prevents edge and never converts to score bonus`() {
         val man = participant("m_single", "Man", maritalStatus = "Single", acceptedLifeChapters = setOf("Single"))
-        val woman = participant("w_prev", "Woman", maritalStatus = "Previously Partnered", acceptedLifeChapters = setOf("Single"))
+        val woman = participant("w_prev", "Woman", maritalStatus = "Divorced", acceptedLifeChapters = setOf("Single"))
 
         val strictPolicy = EligibilityPolicy(enforceLifeChapterDealbreaker = true)
         val strictEval = MutualEligibilityEvaluator.evaluateMutual(man, woman, strictPolicy)

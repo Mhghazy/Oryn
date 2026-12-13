@@ -485,12 +485,21 @@ class ReligiousOntologyRegistry(
      * No particular school, allowing the scorer to handle missing/unspecified signals fairly.
      * Never encodes moral or theological superiority across traditions.
      */
-    fun relationshipScore(conceptIdA: String?, conceptIdB: String?): Double? = lock.read {
+    fun relationshipScore(
+        conceptIdA: String?,
+        conceptIdB: String?,
+        allowPartialHierarchy: Boolean = true
+    ): Double? = lock.read {
         if (conceptIdA.isNullOrBlank() || conceptIdB.isNullOrBlank()) return@read null
         val a = concepts[conceptIdA] ?: return@read null
         val b = concepts[conceptIdB] ?: return@read null
         if (a.isUnknownOrUnspecified || b.isUnknownOrUnspecified) return@read null
         if (a.id == b.id) return@read 1.0
+
+        // Strict mode when partial hierarchy compatibility is disabled by preferences
+        if (!allowPartialHierarchy) {
+            return@read 0.0
+        }
 
         // Direct ontology edge between A and B
         val directEdges = edges.filter {
@@ -502,7 +511,7 @@ class ReligiousOntologyRegistry(
             return@read relationBaseScore(bestEdge.relation, bestEdge.weight)
         }
 
-        // Same immediate parent (e.g. Hanafi & Shafi'i under Sunni, or Conservative & Reform under Judaism)
+        // Same immediate parent (e.g. Hanafi & Shafi'i under Sunni)
         if (a.parentId != null && a.parentId == b.parentId) {
             return@read 0.80
         }
@@ -677,9 +686,12 @@ class ReligiousOntologyRegistry(
             OntologyConcept(
                 id = META_UNKNOWN,
                 category = ConceptCategory.META_UNKNOWN,
-                canonicalLabel = "Unknown",
-                arabicLabel = "غير معروف",
-                aliases = setOf("unknown", "unsure", "not sure", "prefer not to say", "undisclosed", "غير معروف", "لا اعلم", "مجهول"),
+                canonicalLabel = "Prefer not to disclose",
+                arabicLabel = "أفضل عدم الإفصاح",
+                aliases = setOf(
+                    "unknown", "unsure", "not sure", "prefer not to say", "prefer not to disclose",
+                    "undisclosed", "private", "غير معروف", "لا اعلم", "مجهول", "أفضل عدم الإفصاح", "عدم الإفصاح"
+                ),
                 isUnknownOrUnspecified = true
             ),
             bumpVersion = false
@@ -818,7 +830,15 @@ class ReligiousOntologyRegistry(
             parentId = "rel_islam",
             aliases = setOf("non-denominational muslim", "just muslim", "quranic", "مسلم بدون طائفة")
         )
-        listOf(sunni, shia, sufi, muslimNonDenom).forEach { registerConcept(it, bumpVersion = false) }
+        val islamOther = OntologyConcept(
+            id = "branch_islam_other",
+            category = ConceptCategory.BRANCH,
+            canonicalLabel = "Other Islamic traditions",
+            arabicLabel = "تقاليد إسلامية أخرى",
+            parentId = "rel_islam",
+            aliases = setOf("other islamic traditions", "other muslim", "تقاليد إسلامية أخرى", "مذاهب إسلامية أخرى")
+        )
+        listOf(sunni, shia, sufi, muslimNonDenom, islamOther).forEach { registerConcept(it, bumpVersion = false) }
 
         // Islam Schools (Sunni, Shia, Sufi)
         val hanafi = OntologyConcept(
@@ -954,19 +974,75 @@ class ReligiousOntologyRegistry(
         )
         val easternOrthodox = OntologyConcept(
             id = "school_christian_eastern_orthodox",
-            category = ConceptCategory.SCHOOL,
+            category = ConceptCategory.BRANCH,
             canonicalLabel = "Eastern Orthodox",
             arabicLabel = "أرثوذكس شرقيون",
-            parentId = "branch_christian_orthodox",
-            aliases = setOf("eastern orthodox", "greek orthodox", "russian orthodox", "antiochian", "أرثوذكس شرقيون")
+            parentId = "rel_christianity",
+            aliases = setOf("eastern orthodox", "greek orthodox", "russian orthodox", "antiochian", "أرثوذكس شرقيون", "أرثوذكس روم")
         )
         val orientalOrthodox = OntologyConcept(
             id = "school_christian_oriental_orthodox",
-            category = ConceptCategory.SCHOOL,
+            category = ConceptCategory.BRANCH,
             canonicalLabel = "Oriental Orthodox",
             arabicLabel = "أرثوذكس مشرقيون",
-            parentId = "branch_christian_orthodox",
-            aliases = setOf("oriental orthodox", "coptic", "coptic orthodox", "syriac orthodox", "قبطي", "أقباط", "أرثوذكس مشرقيون")
+            parentId = "rel_christianity",
+            aliases = setOf("oriental orthodox", "coptic", "coptic orthodox", "syriac orthodox", "قبطي", "أقباط", "أقباط أرثوذكس", "أرثوذكس مشرقيون")
+        )
+        val otherChristian = OntologyConcept(
+            id = "branch_christian_other",
+            category = ConceptCategory.BRANCH,
+            canonicalLabel = "Other Christian denominations",
+            arabicLabel = "طوائف مسيحية أخرى",
+            parentId = "rel_christianity",
+            aliases = setOf("other christian denominations", "other christian", "طوائف مسيحية أخرى")
+        )
+        val greekOrthodox = OntologyConcept(
+            id = "school_christian_greek_orthodox",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Greek Orthodox",
+            arabicLabel = "أرثوذكس روم",
+            parentId = "school_christian_eastern_orthodox",
+            aliases = setOf("greek orthodox", "rum orthodox", "روم أرثوذكس")
+        )
+        val antiochianOrthodox = OntologyConcept(
+            id = "school_christian_antiochian",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Antiochian Orthodox",
+            arabicLabel = "أرثوذكس أنطاكية",
+            parentId = "school_christian_eastern_orthodox",
+            aliases = setOf("antiochian orthodox", "أنطاكي أرثوذكسي")
+        )
+        val copticOrthodox = OntologyConcept(
+            id = "school_christian_coptic",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Coptic Orthodox",
+            arabicLabel = "أقباط أرثوذكس",
+            parentId = "school_christian_oriental_orthodox",
+            aliases = setOf("coptic orthodox", "coptic", "أقباط أرثوذكس", "قبطي أرثوذكسي")
+        )
+        val syriacOrthodox = OntologyConcept(
+            id = "school_christian_syriac",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Syriac Orthodox",
+            arabicLabel = "سريان أرثوذكس",
+            parentId = "school_christian_oriental_orthodox",
+            aliases = setOf("syriac orthodox", "سريان أرثوذكس")
+        )
+        val romanCatholic = OntologyConcept(
+            id = "school_christian_roman_catholic",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Roman Catholic",
+            arabicLabel = "كاثوليك لاتين",
+            parentId = "branch_christian_catholic",
+            aliases = setOf("roman catholic", "latin catholic", "كاثوليكي لاتيني")
+        )
+        val maroniteCatholic = OntologyConcept(
+            id = "school_christian_maronite",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Maronite / Eastern Catholic",
+            arabicLabel = "ماروني / كاثوليكي شرقي",
+            parentId = "branch_christian_catholic",
+            aliases = setOf("maronite", "eastern catholic", "melkite", "ماروني", "ملكي كاثوليك")
         )
         val reformed = OntologyConcept(
             id = "school_christian_reformed",
@@ -974,7 +1050,15 @@ class ReligiousOntologyRegistry(
             canonicalLabel = "Reformed",
             arabicLabel = "إصلاحي بروتستانتي",
             parentId = "branch_christian_protestant",
-            aliases = setOf("protestant reformed", "calvinist", "presbyterian")
+            aliases = setOf("protestant reformed", "calvinist", "presbyterian", "إصلاحي")
+        )
+        val evangelical = OntologyConcept(
+            id = "school_christian_evangelical",
+            category = ConceptCategory.SCHOOL,
+            canonicalLabel = "Evangelical",
+            arabicLabel = "إنجيلي",
+            parentId = "branch_christian_protestant",
+            aliases = setOf("evangelical", "إنجيلي", "الكنيسة الإنجيلية")
         )
         val methodist = OntologyConcept(
             id = "school_christian_methodist",
@@ -987,8 +1071,9 @@ class ReligiousOntologyRegistry(
             id = "school_christian_baptist",
             category = ConceptCategory.SCHOOL,
             canonicalLabel = "Baptist",
+            arabicLabel = "معمداني",
             parentId = "branch_christian_protestant",
-            aliases = setOf("baptist")
+            aliases = setOf("baptist", "معمداني")
         )
         val ignatian = OntologyConcept(
             id = "school_christian_ignatian",
@@ -999,7 +1084,10 @@ class ReligiousOntologyRegistry(
         )
         listOf(
             catholic, protestant, christianOrthodox, anglican, christianNonDenom,
-            easternOrthodox, orientalOrthodox, reformed, methodist, baptist, ignatian
+            easternOrthodox, orientalOrthodox, otherChristian,
+            greekOrthodox, antiochianOrthodox, copticOrthodox, syriacOrthodox,
+            romanCatholic, maroniteCatholic,
+            reformed, evangelical, methodist, baptist, ignatian
         ).forEach { registerConcept(it, bumpVersion = false) }
 
         // Jewish Branches

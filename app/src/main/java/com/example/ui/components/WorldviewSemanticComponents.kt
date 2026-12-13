@@ -334,7 +334,7 @@ fun StructuredBeliefsAndIntentionsSection(
             }
         }
 
-        Text("Marriage & Partnership Intention", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+        Text("Marriage Intention", style = MaterialTheme.typography.titleSmall, color = OrynInk)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OrynFaithCatalog.marriageIntentionOptions.forEach { intention ->
                 OrynSelectableChip(

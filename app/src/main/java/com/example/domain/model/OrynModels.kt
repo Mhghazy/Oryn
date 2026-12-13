@@ -1,6 +1,9 @@
 package com.example.domain.model
 
 import androidx.annotation.Keep
+import com.example.domain.catalog.CompoundGeoNationalityRule
+import com.example.domain.catalog.GeoAddressTier
+import com.example.domain.catalog.OrynFaithCatalog
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
@@ -110,8 +113,25 @@ data class UserAccount(
     val requireSameReligion: Boolean = false,
     val requireSameBranch: Boolean = false,
     val requireSameSchool: Boolean = false,
-    val acceptUnknownReligiousDetails: Boolean = true,
+    val acceptUnknownReligiousDetails: Boolean = false,
+    val allowPartialReligiousHierarchyMatch: Boolean = true,
     val openToAllTraditions: Boolean = true,
+    val preferredHijabStatus: String = OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE,
+    val hijabMandatory: Boolean = false,
+    val preferredNationalities: List<String> = emptyList(),
+    val nationalityMandatory: Boolean = false,
+    val preferredOriginLocations: List<GeoAddressTier> = emptyList(),
+    val originLocationMandatory: Boolean = false,
+    val preferredResidenceLocations: List<GeoAddressTier> = emptyList(),
+    val residenceLocationMandatory: Boolean = false,
+    val preferredCompoundGeoQueries: List<CompoundGeoNationalityRule> = emptyList(),
+    val compoundGeoMandatory: Boolean = false,
+    val preferredMaritalStatuses: List<String> = emptyList(),
+    val maritalStatusMandatory: Boolean = false,
+    val acceptedLanguages: List<String> = emptyList(),
+    val languageMandatory: Boolean = false,
+    val marriageIntentionMandatory: Boolean = false,
+    val childrenMandatory: Boolean = false,
     val scoringWeights: Map<String, Double> = emptyMap(),
     val verifiedMembersOnly: Boolean = false,
     val readReceiptsEnabled: Boolean = true,
@@ -208,7 +228,28 @@ data class UserAccount(
             "requireSameBranch" to requireSameBranch,
             "requireSameSchool" to requireSameSchool,
             "acceptUnknownReligiousDetails" to acceptUnknownReligiousDetails,
+            "allowPartialReligiousHierarchyMatch" to allowPartialReligiousHierarchyMatch,
             "openToAllTraditions" to openToAllTraditions,
+            "preferredHijabStatus" to when (preferredHijabStatus.trim()) {
+                OrynFaithCatalog.PREFERRED_HIJAB_HIJAB,
+                OrynFaithCatalog.PREFERRED_HIJAB_NO_HIJAB -> preferredHijabStatus.trim()
+                else -> OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE
+            },
+            "hijabMandatory" to hijabMandatory,
+            "preferredNationalities" to preferredNationalities.map { it.trim().uppercase().take(12) }.filter { it.isNotEmpty() }.distinct().take(20),
+            "nationalityMandatory" to nationalityMandatory,
+            "preferredOriginLocations" to preferredOriginLocations.take(12).map { it.toFirestoreMap() },
+            "originLocationMandatory" to originLocationMandatory,
+            "preferredResidenceLocations" to preferredResidenceLocations.take(12).map { it.toFirestoreMap() },
+            "residenceLocationMandatory" to residenceLocationMandatory,
+            "preferredCompoundGeoQueries" to preferredCompoundGeoQueries.take(8).map { it.toFirestoreMap() },
+            "compoundGeoMandatory" to compoundGeoMandatory,
+            "preferredMaritalStatuses" to preferredMaritalStatuses.map { it.trim().take(48) }.filter { it.isNotEmpty() }.distinct().take(8),
+            "maritalStatusMandatory" to maritalStatusMandatory,
+            "acceptedLanguages" to acceptedLanguages.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(12),
+            "languageMandatory" to languageMandatory,
+            "marriageIntentionMandatory" to marriageIntentionMandatory,
+            "childrenMandatory" to childrenMandatory,
             "scoringWeights" to sanitizedWeights,
             "verifiedMembersOnly" to verifiedMembersOnly,
             "readReceiptsEnabled" to readReceiptsEnabled,
@@ -278,7 +319,7 @@ data class DiscoveryProfile(
     val interestedIn: List<String> = emptyList(),
     val maritalStatus: String = "Single",
     val bio: String = "",
-    val faith: String = "Muslim",
+    val faith: String = "Islam",
     val faithBranch: String = "Sunni",
     val schoolOfThought: String = "Hanafi",
     val practiceLevel: String = "Practicing Regularly",
@@ -326,6 +367,15 @@ data class DiscoveryProfile(
     val drinking: String = "",
     val politics: String = "",
     val datingPreferences: DatingPreferences = DatingPreferences(),
+    val hijabStatus: String = OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED, // Hijab | No Hijab | Undisclosed (female attribute)
+    val hasChildren: Boolean? = null,
+    val childrenCount: Int = 0,
+    val willingToMarryWithChildren: String = "", // Yes | No | Open
+    val nationalities: List<String> = emptyList(),
+    val originGeo: GeoAddressTier = GeoAddressTier(),
+    val residenceGeo: GeoAddressTier = GeoAddressTier(),
+    val nativeLanguage: String = "",
+    val spokenLanguages: List<String> = emptyList(),
     val religionId: String = "",
     val branchId: String = "",
     val schoolId: String = "",
@@ -336,12 +386,48 @@ data class DiscoveryProfile(
     val marriageIntention: String = "",
     val familyExpectations: List<String> = emptyList(),
     val languagePreferences: List<String> = listOf("English"),
+    val isSynthetic: Boolean = false,
     val cachedProfileEmbedding: List<Double> = emptyList(),
     val embeddingTextHash: String = "",
     val embeddingModelId: String = "",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
+    fun resolvedNationalities(): List<String> =
+        nationalities.map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty {
+            listOf(primaryNationality.trim(), dualNationality.trim()).filter { it.isNotEmpty() }
+        }.distinct()
+
+    fun resolvedSpokenLanguages(): List<String> =
+        (listOf(nativeLanguage) + spokenLanguages + languagePreferences)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+    fun resolvedChildrenYesNo(): String = when (hasChildren) {
+        true -> "Yes"
+        false -> "No"
+        null -> DatingPreferences.normalizeChildrenStatusLabel(childrenStatus)
+    }
+
+    fun resolvedOriginGeo(): GeoAddressTier {
+        if (originGeo.hasAny()) return originGeo
+        val iso = primaryNationality.trim()
+        return if (iso.isNotBlank() || hometown.isNotBlank()) {
+            GeoAddressTier(
+                countryIso3 = iso,
+                city = hometown.substringBefore(',').trim()
+            )
+        } else GeoAddressTier()
+    }
+
+    fun resolvedResidenceGeo(): GeoAddressTier {
+        if (residenceGeo.hasAny()) return residenceGeo
+        return GeoAddressTier(
+            city = cityName.trim(),
+            district = neighborhoodName.trim()
+        )
+    }
     fun distanceKmFrom(otherLat: Double, otherLon: Double): Int {
         val earthRadiusKm = 6371.0
         val dLat = Math.toRadians(latitude - otherLat)
@@ -381,10 +467,27 @@ data class DiscoveryProfile(
 
     fun toCreateMap(): Map<String, Any> {
         val resolvedGender = when (gender.trim().lowercase()) {
-            "man" -> "Man"
+            "man", "male" -> "Man"
             else -> "Woman"
         }
         val resolvedInterestedIn = interestedIn.ifEmpty { defaultInterestedInForGender(resolvedGender) }.take(4)
+        val resolvedHijab = when {
+            resolvedGender == "Man" -> ""
+            hijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_HIJAB, ignoreCase = true) -> OrynFaithCatalog.HIJAB_STATUS_HIJAB
+            hijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB, ignoreCase = true) -> OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB
+            else -> OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED
+        }
+        val resolvedNatList = resolvedNationalities().map { it.uppercase().take(12) }.take(8)
+        val effectiveHasChildren = hasChildren ?: when (DatingPreferences.normalizeChildrenStatusLabel(childrenStatus)) {
+            "Yes" -> true
+            "No" -> false
+            else -> null
+        }
+        val effectiveChildrenCount = if (effectiveHasChildren == true) childrenCount.coerceIn(0, 20) else 0
+        val resolvedMarriageIntention = marriageIntention.ifBlank { datingIntentions }.trim()
+        val resolvedOrigin = resolvedOriginGeo()
+        val resolvedResidence = resolvedResidenceGeo()
+        val resolvedAllLanguages = resolvedSpokenLanguages().take(10)
         val normalizedGallery = galleryPhotos
             .filter { it.url.isNotBlank() }
             .take(6)
@@ -404,7 +507,7 @@ data class DiscoveryProfile(
             "interestedIn" to resolvedInterestedIn,
             "maritalStatus" to maritalStatus.trim().take(60),
             "bio" to bio.trim().take(500),
-            "faith" to faith.trim().ifBlank { "Spiritual" }.take(60),
+            "faith" to faith.trim().ifBlank { "Prefer not to disclose" }.take(60),
             "faithBranch" to faithBranch.trim().take(60),
             "schoolOfThought" to schoolOfThought.trim().take(60),
             "practiceLevel" to practiceLevel.trim().take(60),
@@ -466,6 +569,15 @@ data class DiscoveryProfile(
             "drinking" to drinking.trim().take(40),
             "politics" to politics.trim().take(40),
             "datingPreferences" to datingPreferences.toFirestoreMap(),
+            "hijabStatus" to resolvedHijab,
+            "hasChildren" to (effectiveHasChildren ?: false),
+            "childrenCount" to effectiveChildrenCount,
+            "willingToMarryWithChildren" to willingToMarryWithChildren.trim().take(24),
+            "nationalities" to resolvedNatList,
+            "originGeo" to resolvedOrigin.toFirestoreMap(),
+            "residenceGeo" to resolvedResidence.toFirestoreMap(),
+            "nativeLanguage" to nativeLanguage.trim().take(40),
+            "spokenLanguages" to spokenLanguages.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(10),
             "religionId" to religionId.trim().take(64),
             "branchId" to branchId.trim().take(64),
             "schoolId" to schoolId.trim().take(64),
@@ -473,9 +585,10 @@ data class DiscoveryProfile(
             "beliefs" to beliefs.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(15),
             "religiousPractices" to religiousPractices.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(15),
             "religiousImportance" to religiousImportance.trim().take(48),
-            "marriageIntention" to marriageIntention.trim().take(60),
+            "marriageIntention" to resolvedMarriageIntention.take(60),
             "familyExpectations" to familyExpectations.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(12),
-            "languagePreferences" to languagePreferences.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(8),
+            "languagePreferences" to resolvedAllLanguages,
+            "isSynthetic" to isSynthetic,
             "cachedProfileEmbedding" to cachedProfileEmbedding.filter { it.isFinite() }.take(256),
             "embeddingTextHash" to embeddingTextHash.trim().take(80),
             "embeddingModelId" to embeddingModelId.trim().take(64),
@@ -491,9 +604,15 @@ data class DiscoveryProfile(
 }
 
 fun defaultInterestedInForGender(gender: String): List<String> = when (gender.trim().lowercase()) {
-    "man" -> listOf("Woman")
-    "woman" -> listOf("Man")
+    "man", "male" -> listOf("Woman")
+    "woman", "female" -> listOf("Man")
     else -> emptyList()
+}
+
+fun displayGenderLabel(gender: String): String = when (gender.trim().lowercase()) {
+    "man", "male" -> "Male"
+    "woman", "female" -> "Female"
+    else -> gender.ifBlank { "Member" }
 }
 
 @Keep
@@ -588,6 +707,16 @@ data class SignUpDraft(
     val age: Long = 28L,
     val gender: String = "Woman",
     val relationshipStatus: String = "Single",
+    val hijabStatus: String = OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED,
+    val nationalities: List<String> = listOf("GBR"),
+    val originGeo: GeoAddressTier = GeoAddressTier(region = "Europe", countryIso3 = "GBR", countryName = "United Kingdom"),
+    val residenceGeo: GeoAddressTier = GeoAddressTier(region = "Europe", countryIso3 = "GBR", countryName = "United Kingdom", city = "London"),
+    val nativeLanguage: String = "English",
+    val spokenLanguages: List<String> = emptyList(),
+    val marriageIntention: String = OrynFaithCatalog.marriageIntentionOptions.first(),
+    val hasChildren: Boolean = false,
+    val childrenCount: Int = 0,
+    val willingToMarryWithChildren: String = "Open",
     val countryIso3: String = "GBR",
     val countryName: String = "United Kingdom",
     val dialCode: String = "+44",

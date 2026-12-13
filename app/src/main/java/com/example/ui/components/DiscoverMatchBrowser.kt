@@ -47,9 +47,12 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.OrynFakePoolSeedData
 import com.example.domain.CompatibilityEvaluation
+import com.example.domain.catalog.OrynCountriesCatalog
 import com.example.domain.location.LocationPrivacyEngine
+import com.example.domain.matching.MutualMatchStatus
 import com.example.domain.model.DiscoverViewMode
 import com.example.domain.model.DiscoveryProfile
+import com.example.domain.model.displayGenderLabel
 import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynAmber
 import com.example.ui.theme.OrynAmberSoft
@@ -100,9 +103,10 @@ fun DiscoverVirtualMatchBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    val lookingFor = bundle.myProfile.interestedIn.ifEmpty { listOf("Compatible") }.joinToString(", ")
+                    val lookingFor = bundle.myProfile.interestedIn.ifEmpty { listOf("Compatible") }
+                        .joinToString(", ") { displayGenderLabel(it) }
                     Text(
-                        text = "Matching for ${bundle.myProfile.displayName}, ${bundle.myProfile.age} (${bundle.myProfile.gender} → $lookingFor)",
+                        text = "Matching for ${bundle.myProfile.displayName}, ${bundle.myProfile.age} (${displayGenderLabel(bundle.myProfile.gender)} → $lookingFor)",
                         style = MaterialTheme.typography.titleSmall,
                         color = OrynInk,
                         maxLines = 1,
@@ -112,17 +116,17 @@ fun DiscoverVirtualMatchBar(
                         text = buildString {
                             if (showDebugControls) {
                                 append("${bundle.candidates.size} matches (${bundle.syntheticMatchCount} fake • ${bundle.demoMatchCount} demo) from ${bundle.totalPoolCount} pool • ${bundle.account.reachMode}")
+                                if (bundle.isLiveFirestoreSession) {
+                                    append(" • Firestore: ${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount}")
+                                }
                             } else {
-                                append("${bundle.candidates.size} compatible profiles in ${bundle.account.reachMode} scope")
-                            }
-                            if (bundle.isLiveFirestoreSession) {
-                                append(" • Firestore: ${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount}")
+                                append("${bundle.candidates.size} eligible marriage profile${if (bundle.candidates.size == 1) "" else "s"} • ${bundle.account.reachMode}")
                             }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = OrynUmber
                     )
-                    if (!bundle.lastFakePoolSyncError.isNullOrBlank()) {
+                    if (showDebugControls && !bundle.lastFakePoolSyncError.isNullOrBlank()) {
                         Text(
                             text = "Sync error: ${bundle.lastFakePoolSyncError}",
                             style = MaterialTheme.typography.labelSmall,
@@ -130,7 +134,7 @@ fun DiscoverVirtualMatchBar(
                         )
                     }
                 }
-                if (bundle.isLiveFirestoreSession) {
+                if (showDebugControls && bundle.isLiveFirestoreSession) {
                     Spacer(modifier = Modifier.width(8.dp))
                     if (bundle.firestoreSyntheticCount < bundle.totalSeedablePoolCount) {
                         Surface(
@@ -283,6 +287,7 @@ fun DiscoverAllMatchRowCard(
     distanceKm: Int,
     genderMatch: Int,
     evaluation: CompatibilityEvaluation,
+    mutualStatus: MutualMatchStatus = evaluation.mutualStatus,
     likedYouFirst: Boolean,
     connectedMatchId: String? = null,
     connectActionLabel: String = if (likedYouFirst) "Accept & Connect" else "Connect",
@@ -388,8 +393,10 @@ fun DiscoverAllMatchRowCard(
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
+                    val targetLabels = profile.interestedIn.ifEmpty { listOf("Compatible") }
+                        .joinToString { displayGenderLabel(it) }
                     Text(
-                        text = "${profile.gender} → ${profile.interestedIn.ifEmpty { listOf("Compatible") }.joinToString()} • GenderMatch=$genderMatch",
+                        text = "${displayGenderLabel(profile.gender)} → $targetLabels • ${mutualStatusLabel(mutualStatus)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = OrynUmber
                     )
@@ -398,8 +405,9 @@ fun DiscoverAllMatchRowCard(
                         distanceKm.toDouble(),
                         profile.locationPrecision
                     )
+                    val residenceSummary = profile.resolvedResidenceGeo().summaryLabel().ifBlank { maskedPlace }
                     Text(
-                        text = "${profile.faithHierarchyLabel()} • $maskedPlace • $fuzzyDistance",
+                        text = "${profile.faithHierarchyLabel()} • $residenceSummary • $fuzzyDistance",
                         style = MaterialTheme.typography.bodySmall,
                         color = OrynInk,
                         maxLines = 1,
@@ -416,7 +424,7 @@ fun DiscoverAllMatchRowCard(
                     isSynthetic -> {
                         Surface(shape = RoundedCornerShape(10.dp), color = OrynAmberSoft) {
                             Text(
-                                text = "FAKE / SYNTHETIC • idVerified=false",
+                                text = "FAKE / SYNTHETIC",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = OrynAmber,
                                 fontWeight = FontWeight.SemiBold,
@@ -443,7 +451,18 @@ fun DiscoverAllMatchRowCard(
                         }
                     }
                     else -> {
-                        OrynTagPill(text = "Firestore Profile", containerColor = OrynLinen)
+                        OrynTagPill(
+                            text = mutualStatusLabel(mutualStatus),
+                            containerColor = when (mutualStatus) {
+                                MutualMatchStatus.MUTUAL_MATCH -> OrynSageSoft
+                                MutualMatchStatus.RECIPROCAL_COMPATIBLE -> OrynLinen
+                                else -> OrynAlabaster
+                            },
+                            contentColor = when (mutualStatus) {
+                                MutualMatchStatus.MUTUAL_MATCH -> OrynSage
+                                else -> OrynEspresso
+                            }
+                        )
                     }
                 }
 
@@ -468,17 +487,30 @@ fun DiscoverAllMatchRowCard(
                     }
                 }
 
+                val isFemale = profile.gender.equals("Woman", true) || profile.gender.equals("Female", true)
+                if (isFemale && profile.hijabStatus.isNotBlank()) {
+                    OrynTagPill(text = "Hijab: ${profile.hijabStatus}", containerColor = OrynLinen, contentColor = OrynEspresso)
+                }
+
+                val natNames = profile.resolvedNationalities().take(2).mapNotNull { code ->
+                    OrynCountriesCatalog.findByIsoOrName(code)?.let { "${it.flag} ${it.name}" } ?: code
+                }
+                if (natNames.isNotEmpty()) {
+                    OrynTagPill(text = natNames.joinToString(" / "), containerColor = OrynAlabaster, contentColor = OrynInk)
+                }
+
                 evaluation.reasons.firstOrNull()?.let { reason ->
                     OrynTagPill(text = reason, containerColor = OrynSageSoft, contentColor = OrynSage)
                 }
 
-                if (profile.datingIntentions.isNotBlank()) {
-                    OrynTagPill(text = profile.datingIntentions, containerColor = OrynLinen, contentColor = OrynInk)
+                val intent = profile.marriageIntention.ifBlank { profile.datingIntentions }
+                if (intent.isNotBlank()) {
+                    OrynTagPill(text = intent, containerColor = OrynLinen, contentColor = OrynInk)
                 }
                 val prefsCount = profile.datingPreferences.configuredCount()
                 if (prefsCount > 0) {
                     OrynTagPill(
-                        text = "$prefsCount dating prefs",
+                        text = "$prefsCount partner prefs",
                         containerColor = OrynTerracottaSoft,
                         contentColor = OrynEspresso
                     )
@@ -596,3 +628,5 @@ fun DiscoverAllMatchRowCard(
         }
     }
 }
+
+fun mutualStatusLabel(status: MutualMatchStatus): String = status.badgeLabel

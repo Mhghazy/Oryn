@@ -180,7 +180,7 @@ fun SettingsFaithPreferencesSheet(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Faith & Worldview", style = MaterialTheme.typography.headlineMedium, color = OrynEspresso)
+            Text("Faith & Religious Boundaries", style = MaterialTheme.typography.headlineMedium, color = OrynEspresso)
             Surface(shape = RoundedCornerShape(16.dp), color = OrynLinen, border = BorderStroke(1.dp, OrynOutline)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -188,8 +188,8 @@ fun SettingsFaithPreferencesSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Open to All Worldviews", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                        Text("Receive introductions across shared values and traditions", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                        Text("Open to All Religions", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Text("Score religious compatibility across traditions without strict exclusion", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
                     }
                     Switch(
                         checked = openToAll,
@@ -200,11 +200,11 @@ fun SettingsFaithPreferencesSheet(
             }
 
             if (!openToAll) {
-                Text("PREFERRED TRADITIONS", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+                Text("PREFERRED RELIGIONS", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OrynFaithCatalog.tier1Traditions.filter { it != "Other" }.forEach { tradition ->
+                    OrynFaithCatalog.primaryUiTraditions.filter { it != "Prefer not to disclose" }.forEach { tradition ->
                         OrynSelectableChip(
-                            label = tradition,
+                            label = OrynFaithCatalog.bilingualLabelFor(tradition),
                             selected = tradition in selected,
                             onClick = {
                                 selected = if (tradition in selected) selected - tradition else selected + tradition

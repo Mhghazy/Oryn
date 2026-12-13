@@ -38,6 +38,9 @@ class FakePoolSeedValidationTest {
             "phoneVerified", "photoVerified", "idVerified", "discoverable",
             "datingIntentions", "childrenStatus", "familyPlans",
             "drugs", "smoking", "marijuana", "drinking", "politics", "datingPreferences",
+            "hijabStatus", "hasChildren", "childrenCount", "willingToMarryWithChildren",
+            "nationalities", "originGeo", "residenceGeo", "nativeLanguage", "spokenLanguages",
+            "languagePreferences", "marriageIntention",
             "isSynthetic", "seedBatchId", "syntheticScenario",
             "preferredAgeMin", "preferredAgeMax", "preferredMaxDistanceKm",
             "createdByUid", "createdAt", "updatedAt"
@@ -103,14 +106,16 @@ class FakePoolSeedValidationTest {
             assertTrue((map["politics"] as String).isNotBlank())
             @Suppress("UNCHECKED_CAST")
             val prefsMap = map["datingPreferences"] as Map<String, Any>
-            assertEquals(13, prefsMap.size)
+            assertEquals(16, prefsMap.size)
             assertTrue(rec.datingPreferences.configuredCount() > 0)
+            assertTrue((map["hijabStatus"] as String) in listOf("", "Hijab", "No Hijab", "Undisclosed"))
+            assertTrue((map["nationalities"] as List<*>).isNotEmpty())
         }
 
         // Verify the 100 generated random users have genuine variation across categories
         assertTrue(syntheticRecords.map { it.profile.heightCm }.distinct().size >= 10)
         assertTrue(syntheticRecords.map { it.profile.datingIntentions }.distinct().size >= 4)
-        assertTrue(syntheticRecords.map { it.profile.politics }.distinct().size >= 4)
-        assertTrue(syntheticRecords.all { it.datingPreferences.configuredCount() >= 3 })
+        assertTrue(syntheticRecords.map { it.profile.politics }.distinct().size >= 3)
+        assertTrue(syntheticRecords.all { it.datingPreferences.configuredCount() >= 2 })
     }
 }

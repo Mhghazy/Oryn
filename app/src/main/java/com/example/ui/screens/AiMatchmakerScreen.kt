@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
@@ -108,20 +110,20 @@ private data class AiStarterPrompt(
 
 private val ORYN_AI_STARTER_PROMPTS = listOf(
     AiStarterPrompt(
-        label = "Values & Personal Freedom",
-        prompt = "I want someone religious but not overly conservative, who respects personal freedom and wants a serious relationship."
+        label = "Values & Marriage Intention",
+        prompt = "I want someone religious and balanced, who respects family values and is seeking serious marriage."
     ),
     AiStarterPrompt(
         label = "عربي / مصري",
-        prompt = "عايز شريكة حياة متدينة بشكل متوازن، بتحترم المساحة الشخصية ومهتمة بتكوين أسرة مستقرة."
+        prompt = "أبحث عن شريك حياة جاد للزواج، متدين بشكل متوازن ويحترم الأسرة والاستقرار."
     ),
     AiStarterPrompt(
         label = "Suggest Matches",
-        prompt = "Recommend my top compatible ORYN matches and explain why our values align."
+        prompt = "Recommend my top compatible ORYN marriage matches and explain why our faith, location, and goals align."
     ),
     AiStarterPrompt(
-        label = "Refine Deal-Breakers",
-        prompt = "I prefer non-smoking partners who are family-oriented and speak Arabic or English."
+        label = "Refine Preferences",
+        prompt = "I prefer non-smoking partners seeking marriage soon who speak Arabic or English."
     )
 )
 
@@ -131,8 +133,10 @@ fun AiMatchmakerScreen(
     viewModel: OrynViewModel,
     account: UserAccount,
     myProfile: DiscoveryProfile,
-    onOpenMatchChat: (String) -> Unit
+    onOpenMatchChat: (String) -> Unit,
+    onClose: () -> Unit = {}
 ) {
+    BackHandler(onBack = onClose)
     val context = LocalContext.current
     val memory by viewModel.aiProfileMemory.collectAsStateWithLifecycle()
     val messages by viewModel.aiMessages.collectAsStateWithLifecycle()
@@ -257,23 +261,41 @@ fun AiMatchmakerScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.ai_matchmaker_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = OrynEspresso
-                )
-                Text(
-                    text = stringResource(R.string.ai_matchmaker_subtitle),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = OrynTerracotta,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("ai_matchmaker_close_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back from AI Matchmaker",
+                        tint = OrynEspresso
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ai_matchmaker_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = OrynEspresso
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_matchmaker_subtitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OrynTerracotta,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

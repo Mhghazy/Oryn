@@ -2,19 +2,22 @@ package com.example.domain.ai
 
 import com.example.domain.CompatibilityEvaluation
 import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.catalog.GeoAddressTier
+import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.catalog.OrynFaithCatalog
 import com.example.domain.matching.RankedDiscoveryItem
 import com.example.domain.matching.ontology.ConceptCategory
 import com.example.domain.model.DatingPreferenceCategory
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
 
 /**
  * Deterministic grounding & safety coordinator separating LLM NLU from ORYN's
- * strict eligibility, gender partition, and compatibility scoring engine.
+ * strict Stage 1-5 bipartite + MH-SMA compatibility engine.
  *
- * The LLM NEVER invents candidate profiles or overrides safety/gender/dealbreaker
- * constraints. All recommendations originate strictly from [eligiblePool] via
- * [OrynCompatibilityEngine].
+ * The LLM NEVER invents candidate profiles, guesses missing attributes (such as hijab status),
+ * relaxes mandatory filters, or bypasses marriage-only / binary gender constraints.
  */
 object AiRecommendationCoordinator {
 
@@ -53,7 +56,8 @@ object AiRecommendationCoordinator {
 
     /**
      * Applies ONLY user-approved preference deltas onto [UserAccount], resolving
-     * multilingual religious mentions through [OrynCompatibilityEngine.resolveWorldviewConcept].
+     * multilingual religious mentions through [OrynCompatibilityEngine.resolveWorldviewConcept]
+     * and filtering out any non-marriage intentions.
      */
     fun applyUpdateToAccount(
         account: UserAccount,
@@ -127,17 +131,81 @@ object AiRecommendationCoordinator {
             next = next.copy(requireSameBranch = update.proposedRequireSameBranch)
         }
 
-        if (update.proposedDatingIntentions.isNotEmpty()) {
+        val validMarriageIntentions = update.proposedDatingIntentions.filter {
+            DatingPreferences.isMarriageOnlyIntention(it)
+        }
+        if (validMarriageIntentions.isNotEmpty()) {
             val currentPrefs = next.datingPreferences
             val currentInt = currentPrefs.datingIntentions.selectedValues
-            val mergedInt = (currentInt + update.proposedDatingIntentions).distinct().take(6)
+            val mergedInt = (currentInt + validMarriageIntentions).distinct().take(6)
             next = next.copy(
-                acceptedMarriageIntentions = (next.acceptedMarriageIntentions + update.proposedDatingIntentions).distinct(),
+                acceptedMarriageIntentions = (next.acceptedMarriageIntentions + validMarriageIntentions).distinct(),
                 datingPreferences = currentPrefs.withCategoryUpdated(
-                    category = DatingPreferenceCategory.DATING_INTENTIONS,
+                    category = DatingPreferenceCategory.MARRIAGE_INTENTIONS,
                     selectedValues = mergedInt,
                     dealbreaker = currentPrefs.datingIntentions.dealbreaker
                 )
+            )
+        }
+
+        if (!update.proposedHijabStatus.isNullOrBlank()) {
+            val normalizedHijab = when {
+                update.proposedHijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_HIJAB, ignoreCase = true) ->
+                    OrynFaithCatalog.PREFERRED_HIJAB_HIJAB
+                update.proposedHijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB, ignoreCase = true) ->
+                    OrynFaithCatalog.PREFERRED_HIJAB_NO_HIJAB
+                else -> OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE
+            }
+            val mandatory = update.proposedHijabMandatory ?: (normalizedHijab != OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE)
+            next = next.copy(
+                preferredHijabStatus = normalizedHijab,
+                hijabMandatory = mandatory
+            )
+        } else if (update.proposedHijabMandatory != null) {
+            next = next.copy(hijabMandatory = update.proposedHijabMandatory)
+        }
+
+        if (update.proposedNationalities.isNotEmpty()) {
+            val resolvedNats = update.proposedNationalities.mapNotNull { raw ->
+                OrynCountriesCatalog.findByIsoOrName(raw)?.iso3 ?: raw.trim().uppercase().takeIf { it.isNotEmpty() }
+            }
+            if (resolvedNats.isNotEmpty()) {
+                next = next.copy(
+                    preferredNationalities = (next.preferredNationalities + resolvedNats).distinct()
+                )
+            }
+        }
+
+        if (update.proposedResidenceCountries.isNotEmpty() || update.proposedResidenceCities.isNotEmpty()) {
+            val newTiers = buildList {
+                update.proposedResidenceCountries.forEach { raw ->
+                    val country = OrynCountriesCatalog.findByIsoOrName(raw)
+                    add(
+                        GeoAddressTier(
+                            region = country?.region.orEmpty(),
+                            countryIso3 = country?.iso3 ?: raw.trim().uppercase(),
+                            countryName = country?.name ?: raw.trim()
+                        )
+                    )
+                }
+                update.proposedResidenceCities.forEach { city ->
+                    if (city.isNotBlank()) {
+                        add(GeoAddressTier(city = city.trim()))
+                    }
+                }
+            }
+            if (newTiers.isNotEmpty()) {
+                next = next.copy(
+                    preferredResidenceLocations = (next.preferredResidenceLocations + newTiers).distinct()
+                )
+            }
+        }
+
+        if (update.languagePreferences.isNotEmpty()) {
+            next = next.copy(
+                acceptedLanguages = (next.acceptedLanguages + update.languagePreferences.map { it.trim() })
+                    .filter { it.isNotEmpty() }
+                    .distinct()
             )
         }
 
@@ -161,9 +229,9 @@ object AiRecommendationCoordinator {
     }
 
     /**
-     * Ranks ONLY eligible candidates via [OrynCompatibilityEngine.filterAndRankDetailed].
+     * Ranks ONLY strictly eligible candidates via [OrynCompatibilityEngine.filterAndRankDetailed].
      * Applies conversational preference context safely as soft re-ranking among already-eligible
-     * partners without ever violating binary gender partition or safety exclusions.
+     * partners without ever violating Stage 1-2 strict eligibility or mixing synthetic profiles in live sessions.
      */
     fun computeGroundedCandidates(
         account: UserAccount,
@@ -172,8 +240,14 @@ object AiRecommendationCoordinator {
         memory: AiProfileMemory,
         transientRefinement: ExtractedPreferenceUpdate? = null,
         focusHint: String = "",
-        maxCandidates: Int = 8
+        maxCandidates: Int = 8,
+        isLiveProduction: Boolean = false
     ): List<RankedDiscoveryItem> {
+        val cleanPool = if (isLiveProduction) {
+            rawPool.filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
+        } else {
+            rawPool
+        }
         val previewAccount = if (transientRefinement != null && transientRefinement.hasAnyChanges()) {
             applyUpdateToAccount(account, transientRefinement)
         } else {
@@ -183,7 +257,7 @@ object AiRecommendationCoordinator {
         val strictlyEligible = OrynCompatibilityEngine.filterAndRankDetailed(
             account = previewAccount,
             myProfile = myProfile,
-            candidates = rawPool,
+            candidates = cleanPool,
             excludedUids = excluded
         )
 
@@ -211,9 +285,11 @@ object AiRecommendationCoordinator {
                 append(item.profile.occupation).append(' ')
                 append(item.profile.education).append(' ')
                 append(item.profile.marriageIntention).append(' ')
-                append(item.profile.datingIntentions).append(' ')
+                append(item.profile.resolvedNationalities().joinToString(" ")).append(' ')
+                append(item.profile.resolvedResidenceGeo().summaryLabel()).append(' ')
+                append(item.profile.resolvedOriginGeo().summaryLabel()).append(' ')
                 append(item.profile.lifestyleTags.joinToString(" ")).append(' ')
-                append(item.profile.languagePreferences.joinToString(" ")).append(' ')
+                append(item.profile.resolvedSpokenLanguages().joinToString(" ")).append(' ')
                 append(item.profile.beliefs.joinToString(" ")).append(' ')
                 append(item.profile.religiousPractices.joinToString(" "))
             }.lowercase()
@@ -236,19 +312,21 @@ object AiRecommendationCoordinator {
                 marriageIntention = p.marriageIntention.ifBlank { p.datingIntentions },
                 occupation = p.occupation,
                 education = p.education,
-                languages = p.languagePreferences,
+                languages = p.resolvedSpokenLanguages(),
                 lifestyleTags = p.lifestyleTags,
                 bioSnippet = p.bio.ifBlank { p.promptAnswer }.take(180),
                 computedScorePercent = item.scorePercent,
                 distanceKm = item.distanceKm,
-                matchReasons = item.reasons
+                matchReasons = item.reasons,
+                hijabStatus = p.hijabStatus,
+                nationalities = p.resolvedNationalities(),
+                residenceSummary = p.resolvedResidenceGeo().summaryLabel(),
+                originSummary = p.resolvedOriginGeo().summaryLabel(),
+                maritalStatus = p.maritalStatus,
+                hasChildrenLabel = p.resolvedChildrenYesNo()
             )
         }
 
-    /**
-     * Ensures every recommendation card shown to the user originates strictly from
-     * the pre-validated deterministic [rankedCandidates] list.
-     */
     fun buildGroundedRecommendations(
         account: UserAccount,
         myProfile: DiscoveryProfile,
@@ -264,7 +342,7 @@ object AiRecommendationCoordinator {
             )
             val fallbackExplanation = buildString {
                 append("${ranked.profile.displayName} (${ranked.profile.age}, ${ranked.profile.cityName}) ")
-                append("scored ${ranked.scorePercent}% compatibility. ")
+                append("scored ${ranked.scorePercent}% marriage compatibility. ")
                 if (ranked.reasons.isNotEmpty()) {
                     append(ranked.reasons.take(2).joinToString(" • "))
                 } else if (eval.explanationText.isNotBlank()) {

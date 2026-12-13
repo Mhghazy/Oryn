@@ -1,10 +1,12 @@
 package com.example.domain.matching
 
+import com.example.domain.catalog.OrynCountriesCatalog
 import com.example.domain.matching.ontology.ConceptCategory
 import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.matching.semantic.CommitmentPolarity
 import com.example.domain.matching.semantic.MultilingualNormalizer
 import com.example.domain.matching.semantic.SemanticEmbeddingMatcher
+import com.example.domain.model.DatingPreferences
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -75,6 +77,9 @@ object ReciprocalCompatibilityScorer {
         val semanticEval = evaluateSemanticIdentity(seeker, candidate, semanticMatcher)
         val familyEval = evaluateFamilyExpectations(seeker, candidate)
         val goalsEval = evaluateRelationshipGoals(seeker, candidate)
+        val nationalityEval = evaluateNationalityFit(seeker, candidate)
+        val geoHierarchyEval = evaluateGeoHierarchy(seeker, candidate)
+        val languageEval = evaluateLanguageFit(seeker, candidate)
 
         val evaluations = config.dimensionSpecs.map { spec ->
             when (spec.id) {
@@ -93,6 +98,9 @@ object ReciprocalCompatibilityScorer {
                 DimensionId.BACKGROUND_DEPTH -> evaluateBackgroundDepth(seeker, candidate)
                 DimensionId.FAMILY_EXPECTATIONS -> familyEval
                 DimensionId.RELATIONSHIP_GOALS -> goalsEval
+                DimensionId.NATIONALITY_FIT -> nationalityEval
+                DimensionId.GEO_HIERARCHY -> geoHierarchyEval
+                DimensionId.LANGUAGE_FIT -> languageEval
             }
         }
 
@@ -165,6 +173,9 @@ object ReciprocalCompatibilityScorer {
             familyExpectationScore = if (familyEval.observed) (familyEval.rawScore * 100.0).roundToInt().coerceIn(0, 100) else 0,
             relationshipGoalScore = if (goalsEval.observed) (goalsEval.rawScore * 100.0).roundToInt().coerceIn(0, 100) else 0,
             semanticSimilarityScore = if (semanticEval.observed) (semanticEval.rawScore * 100.0).roundToInt().coerceIn(0, 100) else 0,
+            nationalityScore = if (nationalityEval.observed) (nationalityEval.rawScore * 100.0).roundToInt().coerceIn(0, 100) else 0,
+            geoHierarchyScore = if (geoHierarchyEval.observed) (geoHierarchyEval.rawScore * 100.0).roundToInt().coerceIn(0, 100) else 0,
+            languageScore = if (languageEval.observed) (languageEval.rawScore * 100.0).roundToInt().coerceIn(0, 100) else 0,
             dataCompletenessScore = avgCompleteness
         )
     }
@@ -213,6 +224,9 @@ object ReciprocalCompatibilityScorer {
         val famAvg = ((mToW.familyExpectationScore + wToM.familyExpectationScore) / 2.0).roundToInt().coerceIn(0, 100)
         val goalAvg = ((mToW.relationshipGoalScore + wToM.relationshipGoalScore) / 2.0).roundToInt().coerceIn(0, 100)
         val semAvg = ((mToW.semanticSimilarityScore + wToM.semanticSimilarityScore) / 2.0).roundToInt().coerceIn(0, 100)
+        val natAvg = ((mToW.nationalityScore + wToM.nationalityScore) / 2.0).roundToInt().coerceIn(0, 100)
+        val geoAvg = ((mToW.geoHierarchyScore + wToM.geoHierarchyScore) / 2.0).roundToInt().coerceIn(0, 100)
+        val langAvg = ((mToW.languageScore + wToM.languageScore) / 2.0).roundToInt().coerceIn(0, 100)
         val compAvg = ((mToW.dataCompletenessScore + wToM.dataCompletenessScore) / 2.0).roundToInt().coerceIn(0, 100)
 
         val explanation = buildGroundedExplanation(
@@ -245,6 +259,9 @@ object ReciprocalCompatibilityScorer {
             familyExpectationScore = famAvg,
             relationshipGoalScore = goalAvg,
             semanticSimilarityScore = semAvg,
+            nationalityScore = natAvg,
+            geoHierarchyScore = geoAvg,
+            languageScore = langAvg,
             dataCompletenessScore = compAvg,
             ontologyVersion = ontoVersion,
             explanationText = explanation,
@@ -262,8 +279,9 @@ object ReciprocalCompatibilityScorer {
     ): FaithBreakdown {
         val seekerRelId = seeker.resolvedReligionConceptId(ontology)
         val candRelId = candidate.resolvedReligionConceptId(ontology)
+        val allowPartial = seeker.allowPartialReligiousHierarchyMatch
 
-        val relGraph = ontology.relationshipScore(seekerRelId, candRelId)
+        val relGraph = ontology.relationshipScore(seekerRelId, candRelId, allowPartialHierarchy = allowPartial)
         if (relGraph == null && (seeker.faith.isBlank() || candidate.faith.isBlank())) {
             return FaithBreakdown(null, 0, 0, 0, null)
         }
@@ -272,9 +290,9 @@ object ReciprocalCompatibilityScorer {
         val relScore = when {
             relGraph != null -> relGraph
             seeker.faith.equals(candidate.faith, ignoreCase = true) -> 1.0
-            else -> 0.24
+            else -> if (allowPartial) 0.24 else 0.0
         }
-        val effectiveRelScore = if (!sameRelCanonical && seeker.openToAllTraditions && relScore < 0.45) {
+        val effectiveRelScore = if (!sameRelCanonical && seeker.openToAllTraditions && allowPartial && relScore < 0.45) {
             (relScore + 0.08).coerceAtMost(0.45)
         } else {
             relScore
@@ -282,11 +300,11 @@ object ReciprocalCompatibilityScorer {
 
         val seekerBrId = seeker.resolvedBranchConceptId(ontology)
         val candBrId = candidate.resolvedBranchConceptId(ontology)
-        val brGraph = ontology.relationshipScore(seekerBrId, candBrId)
+        val brGraph = ontology.relationshipScore(seekerBrId, candBrId, allowPartialHierarchy = allowPartial)
 
         val seekerSchId = seeker.resolvedSchoolConceptId(ontology)
         val candSchId = candidate.resolvedSchoolConceptId(ontology)
-        var schGraph = ontology.relationshipScore(seekerSchId, candSchId)
+        var schGraph = ontology.relationshipScore(seekerSchId, candSchId, allowPartialHierarchy = allowPartial)
         if (schGraph != null && schGraph < 1.0) {
             if (seekerSchId != null && seekerSchId in candidate.secondarySchoolIds ||
                 candSchId != null && candSchId in seeker.secondarySchoolIds
@@ -304,7 +322,7 @@ object ReciprocalCompatibilityScorer {
         val combined = if (totalW <= 0.0) null else (weightedParts.sumOf { it.first * it.second } / totalW).coerceIn(0.0, 1.0)
 
         val relPct = (effectiveRelScore * 100.0).roundToInt().coerceIn(0, 100)
-        val brPct = ((brGraph ?: (if (sameRelCanonical) 0.5 else effectiveRelScore)) * 100.0).roundToInt().coerceIn(0, 100)
+        val brPct = ((brGraph ?: (if (sameRelCanonical && allowPartial) 0.5 else effectiveRelScore)) * 100.0).roundToInt().coerceIn(0, 100)
         val schPct = ((schGraph ?: (brGraph ?: effectiveRelScore)) * 100.0).roundToInt().coerceIn(0, 100)
 
         val candRelLabel = candRelId?.let { ontology.getConcept(it)?.canonicalLabel } ?: candidate.faith
@@ -318,9 +336,9 @@ object ReciprocalCompatibilityScorer {
             sameRelCanonical && !seekerBrId.isNullOrBlank() && seekerBrId == candBrId ->
                 "Shared $candRelLabel • $candBrLabel"
             sameRelCanonical ->
-                "Shared $candRelLabel worldview"
+                "Shared $candRelLabel faith"
             effectiveRelScore >= 0.40 && seeker.openToAllTraditions ->
-                "$candRelLabel perspective"
+                "$candRelLabel background"
             else -> null
         }
 
@@ -330,6 +348,126 @@ object ReciprocalCompatibilityScorer {
             branchScore = brPct,
             schoolScore = schPct,
             reason = reason
+        )
+    }
+
+    private fun evaluateNationalityFit(
+        seeker: MatchingParticipant,
+        candidate: MatchingParticipant
+    ): DimensionEvaluation {
+        val targetPool = seeker.preferredNationalities.ifEmpty { seeker.nationalities }
+        if (targetPool.isEmpty() || candidate.nationalities.isEmpty()) {
+            return DimensionEvaluation(DimensionId.NATIONALITY_FIT, observed = false, rawScore = 0.0, reason = null)
+        }
+        val candResolved = candidate.nationalities.map { OrynCountriesCatalog.findByIsoOrName(it)?.iso3 ?: it.uppercase() }.toSet()
+        val targetResolved = targetPool.map { OrynCountriesCatalog.findByIsoOrName(it)?.iso3 ?: it.uppercase() }.toSet()
+        val inter = candResolved.intersect(targetResolved)
+        val score = when {
+            inter.isNotEmpty() -> {
+                val coverage = inter.size.toDouble() / min(candResolved.size, targetResolved.size).coerceAtLeast(1).toDouble()
+                (0.85 + 0.15 * coverage).coerceIn(0.0, 1.0)
+            }
+            else -> {
+                // Shared region bonus if nationalities share a cultural/geographic region
+                val candRegions = candResolved.mapNotNull { OrynCountriesCatalog.findByIsoOrName(it)?.region }.toSet()
+                val targetRegions = targetResolved.mapNotNull { OrynCountriesCatalog.findByIsoOrName(it)?.region }.toSet()
+                if (candRegions.intersect(targetRegions).isNotEmpty()) 0.48 else 0.18
+            }
+        }
+        val firstShared = inter.firstOrNull()?.let { iso ->
+            OrynCountriesCatalog.findByIsoOrName(iso)?.name ?: iso
+        }
+        return DimensionEvaluation(
+            id = DimensionId.NATIONALITY_FIT,
+            observed = true,
+            rawScore = score,
+            reason = firstShared?.let { "$it nationality fit" }
+        )
+    }
+
+    private fun evaluateGeoHierarchy(
+        seeker: MatchingParticipant,
+        candidate: MatchingParticipant
+    ): DimensionEvaluation {
+        var components = 0
+        var sum = 0.0
+        var reason: String? = null
+
+        val resTargets = seeker.preferredResidenceLocations.filter { it.hasAny() }
+        if (resTargets.isNotEmpty() && candidate.residenceGeo.hasAny()) {
+            components++
+            val bestRes = resTargets.maxOf { q -> candidate.residenceGeo.hierarchicalProximityScore(q) }
+            sum += bestRes
+            if (bestRes >= 0.85) {
+                reason = "Resides in ${candidate.residenceGeo.city.ifBlank { candidate.residenceGeo.summaryLabel() }}"
+            }
+        } else if (seeker.residenceGeo.hasAny() && candidate.residenceGeo.hasAny()) {
+            components++
+            val prox = seeker.residenceGeo.hierarchicalProximityScore(candidate.residenceGeo)
+            sum += prox
+            if (prox >= 0.85) {
+                reason = "Nearby in ${candidate.residenceGeo.city.ifBlank { candidate.residenceGeo.resolvedCountryName() }}"
+            }
+        }
+
+        val origTargets = seeker.preferredOriginLocations.filter { it.hasAny() }
+        if (origTargets.isNotEmpty() && candidate.originGeo.hasAny()) {
+            components++
+            sum += origTargets.maxOf { q -> candidate.originGeo.hierarchicalProximityScore(q) }
+        } else if (seeker.originGeo.hasAny() && candidate.originGeo.hasAny()) {
+            components++
+            sum += seeker.originGeo.hierarchicalProximityScore(candidate.originGeo)
+        }
+
+        val compoundRules = seeker.preferredCompoundGeoQueries.filter {
+            it.nationalities.isNotEmpty() || it.targetLocations.any { l -> l.hasAny() }
+        }
+        if (compoundRules.isNotEmpty()) {
+            components++
+            val hit = compoundRules.any { MutualEligibilityEvaluator.matchesCompoundRuleFailClosed(candidate, it) }
+            sum += if (hit) 1.0 else 0.15
+        }
+
+        if (components == 0) {
+            return DimensionEvaluation(DimensionId.GEO_HIERARCHY, observed = false, rawScore = 0.0, reason = null)
+        }
+        return DimensionEvaluation(
+            id = DimensionId.GEO_HIERARCHY,
+            observed = true,
+            rawScore = (sum / components).coerceIn(0.0, 1.0),
+            reason = reason
+        )
+    }
+
+    private fun evaluateLanguageFit(
+        seeker: MatchingParticipant,
+        candidate: MatchingParticipant
+    ): DimensionEvaluation {
+        val candLangs = candidate.allLanguages().map { MultilingualNormalizer.normalize(it) }.filter { it.isNotEmpty() }.toSet()
+        val seekerLangs = (seeker.allLanguages() + seeker.acceptedLanguages)
+            .map { MultilingualNormalizer.normalize(it) }.filter { it.isNotEmpty() }.toSet()
+        if (candLangs.isEmpty() || seekerLangs.isEmpty()) {
+            return DimensionEvaluation(DimensionId.LANGUAGE_FIT, observed = false, rawScore = 0.0, reason = null)
+        }
+        val inter = candLangs.intersect(seekerLangs)
+        var score = if (inter.isEmpty()) {
+            0.12
+        } else {
+            val union = candLangs.union(seekerLangs)
+            val base = 0.70 + 0.30 * (inter.size.toDouble() / union.size.coerceAtLeast(1).toDouble())
+            base
+        }
+        if (seeker.nativeLanguage.isNotBlank() && candidate.nativeLanguage.isNotBlank() &&
+            MultilingualNormalizer.normalize(seeker.nativeLanguage) == MultilingualNormalizer.normalize(candidate.nativeLanguage)
+        ) {
+            score = max(score, 0.96)
+        }
+        val sharedDisplay = candidate.allLanguages().firstOrNull { MultilingualNormalizer.normalize(it) in inter }
+        return DimensionEvaluation(
+            id = DimensionId.LANGUAGE_FIT,
+            observed = true,
+            rawScore = score.coerceIn(0.0, 1.0),
+            reason = sharedDisplay?.let { "Shared $it" }
         )
     }
 
@@ -445,7 +583,7 @@ object ReciprocalCompatibilityScorer {
         )
         val reason = when {
             sim.polarityConflictDetected -> null
-            sim.adjustedCompatibility >= 0.78 -> "Strong values & worldview resonance"
+            sim.adjustedCompatibility >= 0.78 -> "Strong marriage & worldview resonance"
             else -> null
         }
         return DimensionEvaluation(
@@ -501,6 +639,21 @@ object ReciprocalCompatibilityScorer {
             val union = fA.union(fB)
             sum += if (union.isEmpty()) 0.0 else fA.intersect(fB).size.toDouble() / union.size.toDouble()
         }
+        val seekerHasChildren = seeker.resolvedChildrenYesNo()
+        val candHasChildren = candidate.resolvedChildrenYesNo()
+        if (candHasChildren == "Yes" && seeker.willingToMarryWithChildren.isNotBlank()) {
+            components++
+            sum += when (seeker.willingToMarryWithChildren.trim().lowercase()) {
+                "yes", "open" -> 0.90
+                else -> 0.15
+            }
+        } else if (seekerHasChildren == "Yes" && candidate.willingToMarryWithChildren.isNotBlank()) {
+            components++
+            sum += when (candidate.willingToMarryWithChildren.trim().lowercase()) {
+                "yes", "open" -> 0.90
+                else -> 0.15
+            }
+        }
 
         if (components == 0) {
             return DimensionEvaluation(DimensionId.FAMILY_EXPECTATIONS, observed = false, rawScore = 0.0, reason = null)
@@ -522,13 +675,18 @@ object ReciprocalCompatibilityScorer {
         if (gA.isBlank() || gB.isBlank()) {
             return DimensionEvaluation(DimensionId.RELATIONSHIP_GOALS, observed = false, rawScore = 0.0, reason = null)
         }
+        val bothMarriage = DatingPreferences.isMarriageOnlyIntention(gA) && DatingPreferences.isMarriageOnlyIntention(gB)
         val exact = gA.equals(gB, ignoreCase = true)
-        val sim = if (exact) 1.0 else tokenOverlap(gA, gB).coerceAtLeast(0.30)
+        val sim = when {
+            exact -> 1.0
+            bothMarriage -> max(0.75, tokenOverlap(gA, gB))
+            else -> tokenOverlap(gA, gB).coerceAtLeast(0.25)
+        }
         return DimensionEvaluation(
             id = DimensionId.RELATIONSHIP_GOALS,
             observed = true,
             rawScore = sim,
-            reason = if (exact) "Shared goal: $gB" else null
+            reason = if (exact) "Shared goal: $gB" else if (bothMarriage) gB else null
         )
     }
 
@@ -540,12 +698,12 @@ object ReciprocalCompatibilityScorer {
             return DimensionEvaluation(DimensionId.LIFE_CHAPTER, observed = false, rawScore = 0.0, reason = null)
         }
         val exact = seeker.maritalStatus.equals(candidate.maritalStatus, ignoreCase = true)
-        var score = if (exact) 1.0 else 0.45
+        var score = if (exact) 1.0 else 0.50
         val gA = seeker.marriageIntention.ifBlank { seeker.datingIntentions }
         val gB = candidate.marriageIntention.ifBlank { candidate.datingIntentions }
         if (gA.isNotBlank() && gB.isNotBlank()) {
-            val goalScore = if (gA.equals(gB, ignoreCase = true)) 1.0 else tokenOverlap(gA, gB).coerceAtLeast(0.35)
-            score = 0.65 * score + 0.35 * goalScore
+            val goalScore = if (gA.equals(gB, ignoreCase = true)) 1.0 else tokenOverlap(gA, gB).coerceAtLeast(0.45)
+            score = 0.60 * score + 0.40 * goalScore
         }
         return DimensionEvaluation(
             DimensionId.LIFE_CHAPTER,
@@ -644,7 +802,7 @@ object ReciprocalCompatibilityScorer {
         if (completenessScore < 55) {
             parts += "limited profile details ($completenessScore% data completeness)"
         }
-        return parts.joinToString(" • ").ifBlank { "Balanced reciprocal profile fit" }
+        return parts.joinToString(" • ").ifBlank { "Balanced reciprocal marriage compatibility" }
     }
 
     private fun participantScoreSignature(p: MatchingParticipant): Int {
@@ -661,7 +819,22 @@ object ReciprocalCompatibilityScorer {
         result = 31 * result + p.beliefs.hashCode()
         result = 31 * result + p.religiousPractices.hashCode()
         result = 31 * result + p.familyExpectations.hashCode()
+        result = 31 * result + p.familyPlans.hashCode()
         result = 31 * result + p.marriageIntention.hashCode()
+        result = 31 * result + p.hijabStatus.hashCode()
+        result = 31 * result + (p.hasChildren?.hashCode() ?: 0)
+        result = 31 * result + p.willingToMarryWithChildren.hashCode()
+        result = 31 * result + p.nationalities.hashCode()
+        result = 31 * result + p.originGeo.hashCode()
+        result = 31 * result + p.residenceGeo.hashCode()
+        result = 31 * result + p.nativeLanguage.hashCode()
+        result = 31 * result + p.spokenLanguages.hashCode()
+        result = 31 * result + p.preferredNationalities.hashCode()
+        result = 31 * result + p.preferredOriginLocations.hashCode()
+        result = 31 * result + p.preferredResidenceLocations.hashCode()
+        result = 31 * result + p.preferredCompoundGeoQueries.hashCode()
+        result = 31 * result + p.acceptedLanguages.hashCode()
+        result = 31 * result + p.allowPartialReligiousHierarchyMatch.hashCode()
         result = 31 * result + p.lifestyleTags.hashCode()
         result = 31 * result + p.maritalStatus.hashCode()
         result = 31 * result + p.education.hashCode()

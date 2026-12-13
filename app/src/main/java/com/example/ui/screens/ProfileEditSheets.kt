@@ -39,7 +39,13 @@ import com.example.domain.model.IdVerificationTelemetry
 import com.example.domain.model.MapboxPlace
 import com.example.domain.model.UserAccount
 import com.example.domain.model.defaultInterestedInForGender
+import com.example.domain.model.displayGenderLabel
+import com.example.ui.components.AdaptiveGeoHierarchySelector
+import com.example.ui.components.BilingualFaithSelectorSection
+import com.example.ui.components.FamilyAndLanguageSection
+import com.example.ui.components.FemaleHijabStatusSelector
 import com.example.ui.components.IdentityScannerCard
+import com.example.ui.components.MultiNationalitySelector
 import com.example.ui.components.MultilingualWorldviewResolverCard
 import com.example.ui.components.OrynHeightSliderSheet
 import com.example.ui.components.OrynInputField
@@ -67,17 +73,56 @@ fun ProfileEditModalSheet(
     var displayName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
     var gender by remember(profile.gender) {
         val raw = profile.gender.trim()
-        mutableStateOf(if (raw.equals("Man", ignoreCase = true)) "Man" else "Woman")
+        mutableStateOf(if (raw.equals("Man", ignoreCase = true) || raw.equals("Male", ignoreCase = true)) "Man" else "Woman")
     }
+    var hijabStatus by remember(profile.hijabStatus) {
+        mutableStateOf(
+            when {
+                profile.hijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_HIJAB, ignoreCase = true) -> OrynFaithCatalog.HIJAB_STATUS_HIJAB
+                profile.hijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB, ignoreCase = true) -> OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB
+                else -> OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED
+            }
+        )
+    }
+    var maritalStatus by remember(profile.maritalStatus) {
+        mutableStateOf(profile.maritalStatus.ifBlank { "Single" })
+    }
+    var marriageIntention by remember(profile.marriageIntention) {
+        mutableStateOf(profile.marriageIntention.ifBlank { OrynFaithCatalog.marriageIntentionOptions.first() })
+    }
+    var nativeLanguage by remember(profile.nativeLanguage) {
+        mutableStateOf(profile.nativeLanguage.ifBlank { profile.languagePreferences.firstOrNull() ?: "English" })
+    }
+    var spokenLanguages by remember(profile.spokenLanguages) {
+        mutableStateOf(profile.spokenLanguages.ifEmpty { profile.languagePreferences })
+    }
+    var hasChildren by remember(profile.hasChildren, profile.childrenCount) {
+        mutableStateOf(profile.hasChildren == true || profile.childrenCount > 0)
+    }
+    var childrenCount by remember(profile.childrenCount) { mutableIntStateOf(profile.childrenCount.coerceIn(0, 15)) }
+    var willingToMarryWithChildren by remember(profile.willingToMarryWithChildren) {
+        mutableStateOf(profile.willingToMarryWithChildren.ifBlank { "Open" })
+    }
+    var nationalities by remember(profile.nationalities, profile.primaryNationality) {
+        mutableStateOf(profile.resolvedNationalities())
+    }
+    var originGeo by remember(profile.originGeo) { mutableStateOf(profile.resolvedOriginGeo()) }
+    var residenceGeo by remember(profile.residenceGeo) { mutableStateOf(profile.resolvedResidenceGeo()) }
     var occupation by remember(profile.occupation) { mutableStateOf(profile.occupation) }
     var education by remember(profile.education) { mutableStateOf(profile.education) }
     var bio by remember(profile.bio) { mutableStateOf(profile.bio) }
     var heightCm by remember(profile.heightCm) { mutableIntStateOf(profile.heightCm.coerceIn(140, 215)) }
     var faithSel by remember(profile) {
+        val initialTradition = when {
+            profile.faith.equals("Muslim", ignoreCase = true) -> "Islam"
+            profile.faith.equals("Christian", ignoreCase = true) -> "Christianity"
+            profile.faith.isBlank() -> "Islam"
+            else -> profile.faith
+        }
         mutableStateOf(
             FaithTierSelection(
-                tradition = profile.faith.ifBlank { "Muslim" },
-                branch = profile.faithBranch.ifBlank { "Sunni" },
+                tradition = initialTradition,
+                branch = profile.faithBranch.ifBlank { OrynFaithCatalog.branchesFor(initialTradition).firstOrNull().orEmpty() },
                 schoolOfThought = profile.schoolOfThought.ifBlank { "Hanafi" },
                 practiceCadence = profile.practiceLevel.ifBlank { "Practicing Regularly" },
                 dietaryLiving = profile.dietaryLiving,
@@ -85,7 +130,7 @@ fun ProfileEditModalSheet(
                 customTraditionWriteIn = profile.customFaithWriteIn,
                 beliefs = profile.beliefs,
                 religiousPractices = profile.religiousPractices,
-                marriageIntention = profile.marriageIntention,
+                marriageIntention = profile.marriageIntention.ifBlank { OrynFaithCatalog.marriageIntentionOptions.first() },
                 familyExpectations = profile.familyExpectations
             )
         )
@@ -108,7 +153,7 @@ fun ProfileEditModalSheet(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Edit Profile & 3-Tier Worldview", style = MaterialTheme.typography.headlineMedium, color = OrynEspresso)
+            Text("Edit Marriage Profile & Faith", style = MaterialTheme.typography.headlineMedium, color = OrynEspresso)
 
             OrynInputField(label = "Display Name", value = displayName, onValueChange = { displayName = it }, placeholder = "Your name")
 
@@ -116,12 +161,58 @@ fun ProfileEditModalSheet(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Woman", "Man").forEach { option ->
                     OrynSelectableChip(
-                        label = option,
+                        label = displayGenderLabel(option),
                         selected = gender.equals(option, ignoreCase = true),
                         onClick = { gender = option }
                     )
                 }
             }
+
+            if (gender.equals("Woman", ignoreCase = true)) {
+                FemaleHijabStatusSelector(
+                    selectedHijabStatus = hijabStatus,
+                    onHijabStatusChange = { hijabStatus = it }
+                )
+            }
+
+            FamilyAndLanguageSection(
+                maritalStatus = maritalStatus,
+                onMaritalStatusChange = { maritalStatus = it },
+                marriageIntention = marriageIntention,
+                onMarriageIntentionChange = { marriageIntention = it },
+                nativeLanguage = nativeLanguage,
+                onNativeLanguageChange = { nativeLanguage = it },
+                spokenLanguages = spokenLanguages,
+                onSpokenLanguagesChange = { spokenLanguages = it },
+                hasChildren = hasChildren,
+                onHasChildrenChange = { hasChildren = it },
+                childrenCount = childrenCount,
+                onChildrenCountChange = { childrenCount = it },
+                willingToMarryWithChildren = willingToMarryWithChildren,
+                onWillingToMarryWithChildrenChange = { willingToMarryWithChildren = it }
+            )
+
+            MultiNationalitySelector(
+                title = "Current Nationality / Nationalities",
+                subtitle = "Stored independently from origin and residence.",
+                selectedNationalities = nationalities,
+                onNationalitiesChange = { nationalities = it },
+                testTagPrefix = "edit_nat"
+            )
+
+            AdaptiveGeoHierarchySelector(
+                title = "Country & Location of Origin (5-Tier)",
+                value = originGeo,
+                onValueChange = { originGeo = it },
+                testTagPrefix = "edit_origin_geo"
+            )
+
+            AdaptiveGeoHierarchySelector(
+                title = "Current Residence Hierarchy (5-Tier)",
+                value = residenceGeo,
+                onValueChange = { residenceGeo = it },
+                testTagPrefix = "edit_residence_geo"
+            )
 
             OrynInputField(label = "Occupation", value = occupation, onValueChange = { occupation = it }, placeholder = "e.g. Architectural Designer")
             OrynInputField(label = "Education", value = education, onValueChange = { education = it }, placeholder = "e.g. Master's Degree")
@@ -131,7 +222,7 @@ fun ProfileEditModalSheet(
                 onClick = { showHeightModal = true },
                 modifier = Modifier.fillMaxWidth()
             )
-            OrynInputField(label = "Bio", value = bio, onValueChange = { bio = it.take(450) }, placeholder = "Your intentional story...", singleLine = false)
+            OrynInputField(label = "Marriage Bio", value = bio, onValueChange = { bio = it.take(450) }, placeholder = "Your values and vision for marriage...", singleLine = false)
 
             MultilingualWorldviewResolverCard(
                 selection = faithSel,
@@ -141,74 +232,20 @@ fun ProfileEditModalSheet(
                 }
             )
 
-            Text("1. TRADITION / WORLDVIEW", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrynFaithCatalog.tier1Traditions.forEach { t ->
-                    OrynSelectableChip(
-                        label = t,
-                        selected = faithSel.tradition == t,
-                        onClick = {
-                            val b = OrynFaithCatalog.branchesFor(t).firstOrNull() ?: "Other"
-                            val s = OrynFaithCatalog.schoolsFor(b).firstOrNull() ?: "Other"
-                            faithSel = faithSel.copy(tradition = t, branch = b, schoolOfThought = s)
-                            validationError = null
-                        }
-                    )
-                }
-            }
-            if (faithSel.tradition == "Other") {
-                OrynInputField(
-                    label = "Specify Worldview (Required)",
-                    value = faithSel.customTraditionWriteIn,
-                    onValueChange = { faithSel = faithSel.copy(customTraditionWriteIn = it); validationError = null },
-                    placeholder = "Enter tradition..."
-                )
-            }
-
-            Text("2. BRANCH", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrynFaithCatalog.branchesFor(faithSel.tradition).forEach { b ->
-                    OrynSelectableChip(
-                        label = b,
-                        selected = faithSel.branch == b,
-                        onClick = {
-                            val s = OrynFaithCatalog.schoolsFor(b).firstOrNull() ?: "Other"
-                            faithSel = faithSel.copy(branch = b, schoolOfThought = s)
-                            validationError = null
-                        }
-                    )
-                }
-            }
-            if (faithSel.branch == "Other") {
-                OrynInputField(
-                    label = "Specify Branch (Required)",
-                    value = faithSel.customBranchWriteIn,
-                    onValueChange = { faithSel = faithSel.copy(customBranchWriteIn = it); validationError = null },
-                    placeholder = "Enter branch..."
-                )
-            }
-
-            Text("3. SCHOOL OF THOUGHT / PRACTICE", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrynFaithCatalog.schoolsFor(faithSel.branch).forEach { s ->
-                    OrynSelectableChip(
-                        label = s,
-                        selected = faithSel.schoolOfThought == s,
-                        onClick = {
-                            faithSel = faithSel.copy(schoolOfThought = s)
-                            validationError = null
-                        }
-                    )
-                }
-            }
-            if (faithSel.schoolOfThought == "Other") {
-                OrynInputField(
-                    label = "Specify School of Thought (Required)",
-                    value = faithSel.customSchoolWriteIn,
-                    onValueChange = { faithSel = faithSel.copy(customSchoolWriteIn = it); validationError = null },
-                    placeholder = "Enter school of thought..."
-                )
-            }
+            BilingualFaithSelectorSection(
+                tradition = faithSel.tradition,
+                customTraditionWriteIn = faithSel.customTraditionWriteIn,
+                branch = faithSel.branch,
+                customBranchWriteIn = faithSel.customBranchWriteIn,
+                schoolOfThought = faithSel.schoolOfThought,
+                customSchoolWriteIn = faithSel.customSchoolWriteIn,
+                onTraditionChange = { faithSel = faithSel.copy(tradition = it); validationError = null },
+                onCustomTraditionWriteInChange = { faithSel = faithSel.copy(customTraditionWriteIn = it); validationError = null },
+                onBranchChange = { faithSel = faithSel.copy(branch = it); validationError = null },
+                onCustomBranchWriteInChange = { faithSel = faithSel.copy(customBranchWriteIn = it); validationError = null },
+                onSchoolChange = { faithSel = faithSel.copy(schoolOfThought = it); validationError = null },
+                onCustomSchoolWriteInChange = { faithSel = faithSel.copy(customSchoolWriteIn = it); validationError = null }
+            )
 
             StructuredBeliefsAndIntentionsSection(
                 selection = faithSel,
@@ -241,11 +278,29 @@ fun ProfileEditModalSheet(
                         resolvedBranch,
                         resolvedSchool
                     )
+                    val resolvedLanguages = (listOf(nativeLanguage) + spokenLanguages).filter { it.isNotBlank() }.distinct()
+                    val effectiveIntention = marriageIntention.ifBlank { faithSel.marriageIntention }
                     onSaveProfile(
                         profile.copy(
                             displayName = displayName.trim().ifBlank { profile.displayName },
                             gender = gender,
                             interestedIn = defaultInterestedInForGender(gender),
+                            hijabStatus = if (gender.equals("Woman", ignoreCase = true)) hijabStatus else "",
+                            maritalStatus = maritalStatus,
+                            hasChildren = hasChildren,
+                            childrenCount = if (hasChildren) childrenCount.coerceAtLeast(1) else 0,
+                            childrenStatus = if (hasChildren) "Yes" else "No",
+                            willingToMarryWithChildren = willingToMarryWithChildren,
+                            nativeLanguage = nativeLanguage,
+                            spokenLanguages = spokenLanguages,
+                            languagePreferences = resolvedLanguages.ifEmpty { profile.languagePreferences },
+                            nationalities = nationalities,
+                            primaryNationality = nationalities.firstOrNull() ?: profile.primaryNationality,
+                            dualNationality = nationalities.getOrNull(1).orEmpty(),
+                            originGeo = originGeo,
+                            residenceGeo = residenceGeo,
+                            cityName = residenceGeo.city.ifBlank { profile.cityName },
+                            neighborhoodName = residenceGeo.district.ifBlank { profile.neighborhoodName },
                             occupation = occupation.trim(),
                             education = education.trim(),
                             bio = bio.trim(),
@@ -262,7 +317,8 @@ fun ProfileEditModalSheet(
                             schoolId = hierarchy.third.resolvedConceptId.orEmpty(),
                             beliefs = faithSel.beliefs,
                             religiousPractices = faithSel.religiousPractices,
-                            marriageIntention = faithSel.marriageIntention,
+                            marriageIntention = effectiveIntention,
+                            datingIntentions = effectiveIntention,
                             familyExpectations = faithSel.familyExpectations
                         )
                     )

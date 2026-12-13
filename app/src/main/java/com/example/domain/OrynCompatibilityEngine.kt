@@ -13,6 +13,7 @@ import com.example.domain.matching.MatchingParticipant
 import com.example.domain.matching.MatchingResult
 import com.example.domain.matching.MutualEligibilityEvaluator
 import com.example.domain.matching.MutualEligibilityResult
+import com.example.domain.matching.MutualMatchStatus
 import com.example.domain.matching.PaginatedDiscoveryResult
 import com.example.domain.matching.PairwiseScoreCache
 import com.example.domain.matching.RankedDiscoveryItem
@@ -32,7 +33,7 @@ data class CompatibilityEvaluation(
     val scoreExact: Double = scorePercent.toDouble(),
     val maleToFemaleScore: Double = scorePercent.toDouble(),
     val femaleToMaleScore: Double = scorePercent.toDouble(),
-    val scoringVersion: String = "oryn.hybrid.v3",
+    val scoringVersion: String = "oryn.marriage.v4",
     val religionScore: Int = 0,
     val branchScore: Int = 0,
     val schoolScore: Int = 0,
@@ -41,40 +42,33 @@ data class CompatibilityEvaluation(
     val familyExpectationScore: Int = 0,
     val relationshipGoalScore: Int = 0,
     val semanticSimilarityScore: Int = 0,
+    val nationalityScore: Int = 0,
+    val geoHierarchyScore: Int = 0,
+    val languageScore: Int = 0,
     val dataCompletenessScore: Int = 100,
     val ontologyVersion: String = ReligiousOntologyRegistry.defaultRegistry.version,
     val explanationText: String = "",
-    val dimensionBreakdown: Map<DimensionId, Double> = emptyMap()
+    val dimensionBreakdown: Map<DimensionId, Double> = emptyMap(),
+    val mutualStatus: MutualMatchStatus = MutualMatchStatus.ONE_WAY_ELIGIBLE
 )
 
 /**
- * Facade delegating ORYN matching, strict Man <-> Woman bipartitioning,
- * multilingual semantic identity resolution, religious ontology scoring,
- * mutual eligibility gating, reciprocal scoring, and cohort optimization
- * to [com.example.domain.matching].
+ * Facade delegating ORYN matching, strict M <-> W bipartitioning,
+ * MH-SMA multilingual religious ontology scoring,
+ * mutual fail-closed eligibility gating, reciprocal scoring,
+ * and Hall's Marriage Theorem cohort optimization to [com.example.domain.matching].
  */
 object OrynCompatibilityEngine {
 
     fun normalizeGender(rawGender: String): String =
         GenderPartitioner.normalizeGender(rawGender)
 
-    /**
-     * Strict Bipartite Gender Rule:
-     *   genderMatch(A, B) = 1  iff one member has explicit gender "Man"
-     *                          and the other has explicit gender "Woman"
-     *                     = 0  otherwise (same-gender, blank, Non-binary, etc.).
-     */
     fun genderMatch(genderA: String, genderB: String): Int =
         if (GenderPartitioner.isStrictOppositeBinary(genderA, genderB)) 1 else 0
 
     fun genderMatch(profileA: DiscoveryProfile, profileB: DiscoveryProfile): Int =
         genderMatch(profileA.gender, profileB.gender)
 
-    /**
-     * Resolves a member's target binary gender preferences, falling back to
-     * [defaultInterestedInForGender] when empty. Non-binary and "Everyone"
-     * tokens are discarded so only explicit "Man" / "Woman" remain.
-     */
     fun resolveTargetGenders(profile: DiscoveryProfile): List<String> =
         GenderPartitioner.resolveBinaryPreferences(profile.interestedIn, profile.gender)
             .map { GenderPartitioner.partitionLabel(it) }
@@ -100,12 +94,6 @@ object OrynCompatibilityEngine {
         PairwiseScoreCache.shared.invalidateAll()
     }
 
-    /**
-     * Strict Reciprocal Binary Gate:
-     *  - Both profiles must belong to opposite explicit binary partitions (Man vs Woman).
-     *  - Seeker's resolved target preferences must include candidate's binary partition.
-     *  - No "Everyone" bypass exists.
-     */
     fun isGenderCompatible(
         myProfile: DiscoveryProfile,
         candidate: DiscoveryProfile
@@ -125,7 +113,7 @@ object OrynCompatibilityEngine {
     fun buildParticipant(
         account: UserAccount,
         profile: DiscoveryProfile,
-        isSynthetic: Boolean = profile.userId.startsWith("syn_"),
+        isSynthetic: Boolean = profile.isSynthetic || profile.userId.startsWith("syn_"),
         likedByUids: Set<String> = emptySet(),
         acceptedLifeChapters: Set<String> = emptySet()
     ): MatchingParticipant = MatchingParticipant.from(
@@ -156,14 +144,18 @@ object OrynCompatibilityEngine {
         candidates: List<DiscoveryProfile>,
         excludedUids: Set<String>,
         partnerAccounts: Map<String, UserAccount> = emptyMap(),
-        config: ScoringConfiguration = ScoringConfiguration()
+        config: ScoringConfiguration = ScoringConfiguration(),
+        likedByCandidateUids: Set<String> = emptySet(),
+        mutualMatchedUids: Set<String> = emptySet()
     ): List<DiscoveryProfile> = DeterministicDiscoveryRanker.rankCandidates(
         account = account,
         myProfile = myProfile,
         candidates = candidates,
         excludedUids = excludedUids,
         partnerAccounts = partnerAccounts,
-        config = config
+        config = config,
+        likedByCandidateUids = likedByCandidateUids,
+        mutualMatchedUids = mutualMatchedUids
     ).map { it.profile }
 
     fun filterAndRankDetailed(
@@ -172,14 +164,18 @@ object OrynCompatibilityEngine {
         candidates: List<DiscoveryProfile>,
         excludedUids: Set<String> = emptySet(),
         partnerAccounts: Map<String, UserAccount> = emptyMap(),
-        config: ScoringConfiguration = ScoringConfiguration()
+        config: ScoringConfiguration = ScoringConfiguration(),
+        likedByCandidateUids: Set<String> = emptySet(),
+        mutualMatchedUids: Set<String> = emptySet()
     ): List<RankedDiscoveryItem> = DeterministicDiscoveryRanker.rankCandidates(
         account = account,
         myProfile = myProfile,
         candidates = candidates,
         excludedUids = excludedUids,
         partnerAccounts = partnerAccounts,
-        config = config
+        config = config,
+        likedByCandidateUids = likedByCandidateUids,
+        mutualMatchedUids = mutualMatchedUids
     )
 
     fun rankPage(
@@ -190,7 +186,9 @@ object OrynCompatibilityEngine {
         pageSize: Int,
         excludedUids: Set<String> = emptySet(),
         partnerAccounts: Map<String, UserAccount> = emptyMap(),
-        config: ScoringConfiguration = ScoringConfiguration()
+        config: ScoringConfiguration = ScoringConfiguration(),
+        likedByCandidateUids: Set<String> = emptySet(),
+        mutualMatchedUids: Set<String> = emptySet()
     ): PaginatedDiscoveryResult = DeterministicDiscoveryRanker.rankPage(
         account = account,
         myProfile = myProfile,
@@ -199,7 +197,9 @@ object OrynCompatibilityEngine {
         pageSize = pageSize,
         excludedUids = excludedUids,
         partnerAccounts = partnerAccounts,
-        config = config
+        config = config,
+        likedByCandidateUids = likedByCandidateUids,
+        mutualMatchedUids = mutualMatchedUids
     )
 
     fun evaluate(
@@ -207,7 +207,9 @@ object OrynCompatibilityEngine {
         myProfile: DiscoveryProfile,
         candidate: DiscoveryProfile,
         partnerAccount: UserAccount? = null,
-        config: ScoringConfiguration = ScoringConfiguration()
+        config: ScoringConfiguration = ScoringConfiguration(),
+        isMutualMatch: Boolean = false,
+        likedByCandidate: Boolean = false
     ): CompatibilityEvaluation {
         val effectiveConfig = config.withUserWeights(account.scoringWeights)
         val seeker = buildParticipant(account, myProfile)
@@ -234,6 +236,16 @@ object OrynCompatibilityEngine {
         } else {
             ReciprocalCompatibilityScorer.scoreReciprocal(partner, seeker, effectiveConfig)
         }
+        val status = when {
+            isMutualMatch -> MutualMatchStatus.MUTUAL_MATCH
+            partnerAccount != null && MutualEligibilityEvaluator.evaluateMutual(
+                man = if (partA == BinaryPartition.MAN) seeker else partner,
+                woman = if (partA == BinaryPartition.WOMAN) seeker else partner,
+                policy = effectiveConfig.eligibilityPolicy
+            ).eligible -> MutualMatchStatus.RECIPROCAL_COMPATIBLE
+            likedByCandidate -> MutualMatchStatus.RECIPROCAL_COMPATIBLE
+            else -> MutualMatchStatus.ONE_WAY_ELIGIBLE
+        }
         return CompatibilityEvaluation(
             scorePercent = reciprocal.scorePercent,
             reasons = reciprocal.reasons,
@@ -249,10 +261,14 @@ object OrynCompatibilityEngine {
             familyExpectationScore = reciprocal.familyExpectationScore,
             relationshipGoalScore = reciprocal.relationshipGoalScore,
             semanticSimilarityScore = reciprocal.semanticSimilarityScore,
+            nationalityScore = reciprocal.nationalityScore,
+            geoHierarchyScore = reciprocal.geoHierarchyScore,
+            languageScore = reciprocal.languageScore,
             dataCompletenessScore = reciprocal.dataCompletenessScore,
             ontologyVersion = reciprocal.ontologyVersion,
             explanationText = reciprocal.explanationText,
-            dimensionBreakdown = reciprocal.dimensionBreakdown
+            dimensionBreakdown = reciprocal.dimensionBreakdown,
+            mutualStatus = status
         )
     }
 

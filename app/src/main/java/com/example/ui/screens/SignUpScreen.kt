@@ -80,11 +80,20 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.PhoneNumberFormatter
 import com.example.data.onGoogleSignInClicked
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import com.example.domain.catalog.GeoAddressTier
 import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.catalog.OrynFaithCatalog
 import com.example.domain.model.DatingPreferences
 import com.example.domain.model.SignUpDraft
+import com.example.domain.model.displayGenderLabel
 import com.example.ui.components.DatingPreferencesModalSheet
 import com.example.ui.components.DatingPreferencesSummaryCard
+import com.example.ui.components.FemaleHijabStatusSelector
+import com.example.ui.components.MultiNationalitySelector
 import com.example.ui.components.OrynCountryPickerSheet
 import com.example.ui.components.OrynEditorialCard
 import com.example.ui.components.OrynOutlinedButton
@@ -112,7 +121,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.random.Random
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SignUpScreen(
     onNavigateBackToSignIn: () -> Unit,
@@ -133,6 +142,7 @@ fun SignUpScreen(
 
     var displayName by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("Woman") }
+    var hijabStatus by remember { mutableStateOf(OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED) }
     var birthDateMillis by remember { mutableLongStateOf(defaultDobMillis) }
     var relationshipStatus by remember { mutableStateOf("Single") }
     var lifeChapterMenuExpanded by remember { mutableStateOf(false) }
@@ -140,6 +150,11 @@ fun SignUpScreen(
     var selectedCountry by remember {
         mutableStateOf(OrynCountriesCatalog.findByIsoOrName("GBR") ?: OrynCountriesCatalog.allCountries.first())
     }
+    var nationalities by remember { mutableStateOf(listOf("GBR")) }
+    var nativeLanguage by remember { mutableStateOf("English") }
+    var marriageIntention by remember { mutableStateOf(OrynFaithCatalog.marriageIntentionOptions.first()) }
+    var hasChildren by remember { mutableStateOf(false) }
+    var willingWithChildren by remember { mutableStateOf("Open") }
     var localPhone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var useVirtualRelayAlias by remember { mutableStateOf(false) }
@@ -242,6 +257,24 @@ fun SignUpScreen(
             age = computedAge,
             gender = gender,
             relationshipStatus = relationshipStatus,
+            hijabStatus = if (gender.equals("Woman", ignoreCase = true)) hijabStatus else "",
+            nationalities = nationalities.ifEmpty { listOf(selectedCountry.iso3) },
+            originGeo = GeoAddressTier(
+                region = selectedCountry.region,
+                countryIso3 = selectedCountry.iso3,
+                countryName = selectedCountry.name
+            ),
+            residenceGeo = GeoAddressTier(
+                region = selectedCountry.region,
+                countryIso3 = selectedCountry.iso3,
+                countryName = selectedCountry.name,
+                city = defaultCityForCountry(selectedCountry.iso3)
+            ),
+            nativeLanguage = nativeLanguage,
+            marriageIntention = marriageIntention,
+            hasChildren = hasChildren,
+            childrenCount = if (hasChildren) 1 else 0,
+            willingToMarryWithChildren = willingWithChildren,
             countryIso3 = selectedCountry.iso3,
             countryName = selectedCountry.name,
             dialCode = selectedCountry.dialCode,
@@ -427,7 +460,7 @@ fun SignUpScreen(
                                                 Spacer(modifier = Modifier.width(6.dp))
                                             }
                                             Text(
-                                                text = option,
+                                                text = displayGenderLabel(option),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = if (selected) OrynCream else OrynInk
                                             )
@@ -437,9 +470,16 @@ fun SignUpScreen(
                             }
                         }
                         Text(
-                            text = "Visible on your profile. You can refine this anytime.",
+                            text = "Male users discover female marriage candidates; female users discover male candidates.",
                             style = MaterialTheme.typography.bodySmall,
                             color = OrynUmber
+                        )
+                    }
+
+                    AnimatedVisibility(visible = gender == "Woman") {
+                        FemaleHijabStatusSelector(
+                            selectedHijabStatus = hijabStatus,
+                            onHijabStatusChange = { hijabStatus = it }
                         )
                     }
 
@@ -489,9 +529,9 @@ fun SignUpScreen(
                         }
                     }
 
-                    // Interactive Life Chapter Dropdown (zero marriage terminology)
+                    // Marital Status Dropdown
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Life chapter", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Text("Marital status", style = MaterialTheme.typography.titleSmall, color = OrynInk)
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -518,7 +558,7 @@ fun SignUpScreen(
                                     )
                                     Icon(
                                         imageVector = if (lifeChapterMenuExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                        contentDescription = "Choose life chapter",
+                                        contentDescription = "Choose marital status",
                                         tint = OrynUmber
                                     )
                                 }
@@ -529,12 +569,7 @@ fun SignUpScreen(
                                 onDismissRequest = { lifeChapterMenuExpanded = false },
                                 modifier = Modifier.background(OrynSurfacePure)
                             ) {
-                                listOf(
-                                    "Single",
-                                    "Previously Partnered",
-                                    "Widowed",
-                                    "Prefer not to say"
-                                ).forEach { option ->
+                                OrynFaithCatalog.maritalStatusOptions.forEach { option ->
                                     DropdownMenuItem(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -563,10 +598,69 @@ fun SignUpScreen(
                             }
                         }
                         Text(
-                            text = "Helps tailor thoughtful, values-aligned introductions.",
+                            text = "Helps tailor serious marriage introductions.",
                             style = MaterialTheme.typography.bodySmall,
                             color = OrynUmber
                         )
+                    }
+
+                    MultiNationalitySelector(
+                        title = "Nationality (independent from residence)",
+                        subtitle = "Select one or more current nationalities.",
+                        selectedNationalities = nationalities,
+                        onNationalitiesChange = { nationalities = it },
+                        testTagPrefix = "sign_up_nat"
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Native language", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OrynFaithCatalog.supportedLanguages.take(6).forEach { lang ->
+                                FilterChip(
+                                    selected = nativeLanguage == lang,
+                                    onClick = { nativeLanguage = lang },
+                                    label = { Text(lang) }
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Marriage intention", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OrynFaithCatalog.marriageIntentionOptions.forEach { option ->
+                                FilterChip(
+                                    selected = marriageIntention == option,
+                                    onClick = { marriageIntention = option },
+                                    label = { Text(option) }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Have children?", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !hasChildren, onClick = { hasChildren = false }, label = { Text("No") })
+                            FilterChip(selected = hasChildren, onClick = { hasChildren = true }, label = { Text("Yes") })
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Willing to marry someone with children?", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OrynFaithCatalog.willingWithChildrenOptions.forEach { option ->
+                                FilterChip(
+                                    selected = willingWithChildren == option,
+                                    onClick = { willingWithChildren = option },
+                                    label = { Text(option) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -858,7 +952,7 @@ fun SignUpScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Partner Dating Preferences",
+                        text = "Partner Marriage Preferences",
                         style = MaterialTheme.typography.titleMedium,
                         color = OrynInk,
                         fontWeight = FontWeight.SemiBold
@@ -970,6 +1064,24 @@ fun SignUpScreen(
                         age = computedAge,
                         gender = gender,
                         relationshipStatus = relationshipStatus,
+                        hijabStatus = if (gender.equals("Woman", ignoreCase = true)) hijabStatus else "",
+                        nationalities = nationalities.ifEmpty { listOf(selectedCountry.iso3) },
+                        originGeo = GeoAddressTier(
+                            region = selectedCountry.region,
+                            countryIso3 = selectedCountry.iso3,
+                            countryName = selectedCountry.name
+                        ),
+                        residenceGeo = GeoAddressTier(
+                            region = selectedCountry.region,
+                            countryIso3 = selectedCountry.iso3,
+                            countryName = selectedCountry.name,
+                            city = defaultCityForCountry(selectedCountry.iso3)
+                        ),
+                        nativeLanguage = nativeLanguage,
+                        marriageIntention = marriageIntention,
+                        hasChildren = hasChildren,
+                        childrenCount = if (hasChildren) 1 else 0,
+                        willingToMarryWithChildren = willingWithChildren,
                         countryIso3 = selectedCountry.iso3,
                         countryName = selectedCountry.name,
                         dialCode = selectedCountry.dialCode,

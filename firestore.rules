@@ -31,41 +31,51 @@ service cloud.firestore {
     }
 
     function optStr(d, k, maxLen) {
-      return !(k in d) || (d[k] is string && d[k].size() <= maxLen);
+      let v = d.get(k, '');
+      return v is string && v.size() <= maxLen;
     }
 
     function optBool(d, k) {
-      return !(k in d) || d[k] is bool;
+      return d.get(k, false) is bool;
     }
 
     function optList(d, k, maxLen) {
-      return !(k in d) || isValidStringList(d[k], maxLen);
+      let v = d.get(k, []);
+      return v is list && v.size() <= maxLen;
     }
 
-    function isValidUserAccountCore(d) {
+    function optMap(d, k, maxLen) {
+      let v = d.get(k, {});
+      return v is map && v.size() <= maxLen;
+    }
+
+    function optMapList(d, k, maxLen) {
+      let v = d.get(k, []);
+      return v is list && v.size() <= maxLen && (v.size() == 0 || v[0] is map);
+    }
+
+    function isValidUserAccount() {
+      let d = request.resource.data;
       return d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128 &&
              optStr(d, 'email', 200) &&
              optStr(d, 'phoneNumber', 32) &&
              d.phoneVerified is bool &&
-             optBool(d, 'idVerified') &&
-             optBool(d, 'passkeyEnabled') &&
+             d.get('idVerified', false) is bool &&
+             d.get('passkeyEnabled', false) is bool &&
              d.minAge is int && d.minAge >= 18 && d.minAge <= 99 &&
              d.maxAge is int && d.maxAge >= d.minAge && d.maxAge <= 99 &&
              d.maxDistanceKm is int && d.maxDistanceKm >= 5 && d.maxDistanceKm <= 500 &&
              d.locationPrecision in ['neighborhood', 'city', 'regional'] &&
              d.reachMode in ['local', 'regional', 'worldwide'] &&
              d.discreetMode is bool &&
-             optBool(d, 'sanctuaryBreak') &&
+             d.get('sanctuaryBreak', false) is bool &&
              d.latitude is number && d.latitude >= -90.0 && d.latitude <= 90.0 &&
              d.longitude is number && d.longitude >= -180.0 && d.longitude <= 180.0 &&
              d.cityName is string && d.cityName.size() <= 100 &&
              d.onboardingComplete is bool &&
              isValidTimestamp(d.createdAt) &&
-             isValidTimestamp(d.updatedAt);
-    }
-
-    function isValidUserAccountPrefs(d) {
-      return optList(d, 'targetCountries', 25) &&
+             isValidTimestamp(d.updatedAt) &&
+             optList(d, 'targetCountries', 25) &&
              optList(d, 'acceptedTraditions', 15) &&
              optList(d, 'acceptedBranches', 20) &&
              optList(d, 'acceptedSchools', 20) &&
@@ -74,11 +84,29 @@ service cloud.firestore {
              optList(d, 'rejectedSchools', 20) &&
              optList(d, 'requiredBeliefs', 15) &&
              optList(d, 'requiredPractices', 15) &&
-             optBool(d, 'verifiedMembersOnly') &&
-             optBool(d, 'mapDiscoveryEnabled') &&
-             (!('mapThemeMode' in d) || d.mapThemeMode in ['auto', 'light', 'dark', 'immersive']) &&
-             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 16)) &&
-             (!('favoriteVenues' in d) || (d.favoriteVenues is list && d.favoriteVenues.size() <= 20)) &&
+             optList(d, 'acceptedMarriageIntentions', 10) &&
+             d.get('allowPartialReligiousHierarchyMatch', true) is bool &&
+             d.get('preferredHijabStatus', 'No Preference') in ['Hijab', 'No Hijab', 'No Preference'] &&
+             d.get('hijabMandatory', false) is bool &&
+             optList(d, 'preferredNationalities', 20) &&
+             d.get('nationalityMandatory', false) is bool &&
+             optList(d, 'preferredOriginLocations', 12) &&
+             d.get('originLocationMandatory', false) is bool &&
+             optList(d, 'preferredResidenceLocations', 12) &&
+             d.get('residenceLocationMandatory', false) is bool &&
+             optList(d, 'preferredCompoundGeoQueries', 8) &&
+             d.get('compoundGeoMandatory', false) is bool &&
+             optList(d, 'preferredMaritalStatuses', 8) &&
+             d.get('maritalStatusMandatory', false) is bool &&
+             optList(d, 'acceptedLanguages', 12) &&
+             d.get('languageMandatory', false) is bool &&
+             d.get('marriageIntentionMandatory', false) is bool &&
+             d.get('childrenMandatory', false) is bool &&
+             d.get('verifiedMembersOnly', false) is bool &&
+             d.get('mapDiscoveryEnabled', true) is bool &&
+             d.get('mapThemeMode', 'auto') in ['auto', 'light', 'dark', 'immersive'] &&
+             optMap(d, 'datingPreferences', 20) &&
+             optList(d, 'favoriteVenues', 20) &&
              optList(d, 'passedUids', 100) &&
              optList(d, 'blockedUids', 100) &&
              optList(d, 'reportedUids', 100);
@@ -113,13 +141,22 @@ service cloud.firestore {
              optBool(d, 'idVerified') &&
              d.discoverable is bool &&
              optBool(d, 'isSynthetic') &&
-             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 16)) &&
+             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 20)) &&
+             (!('hijabStatus' in d) || d.hijabStatus in ['', 'Hijab', 'No Hijab', 'Undisclosed']) &&
+             optBool(d, 'hasChildren') &&
+             (!('childrenCount' in d) || (d.childrenCount is int && d.childrenCount >= 0 && d.childrenCount <= 20)) &&
+             (!('willingToMarryWithChildren' in d) || d.willingToMarryWithChildren in ['', 'Yes', 'No', 'Open']) &&
+             optList(d, 'nationalities', 8) &&
+             optMap(d, 'originGeo', 6) &&
+             optMap(d, 'residenceGeo', 6) &&
+             optStr(d, 'nativeLanguage', 40) &&
+             optList(d, 'spokenLanguages', 10) &&
              optStr(d, 'religionId', 64) &&
              optStr(d, 'branchId', 64) &&
              optStr(d, 'schoolId', 64) &&
              optList(d, 'beliefs', 15) &&
              optList(d, 'religiousPractices', 15) &&
-             optList(d, 'languagePreferences', 8) &&
+             optList(d, 'languagePreferences', 10) &&
              isValidTimestamp(d.createdAt) &&
              isValidTimestamp(d.updatedAt);
     }
@@ -255,7 +292,16 @@ service cloud.firestore {
                          'acceptedSchools', 'rejectedTraditions', 'rejectedBranches', 'rejectedSchools',
                          'requiredBeliefs', 'requiredPractices', 'acceptedMarriageIntentions',
                          'requireSameReligion', 'requireSameBranch', 'requireSameSchool',
-                         'acceptUnknownReligiousDetails', 'openToAllTraditions', 'scoringWeights',
+                         'acceptUnknownReligiousDetails', 'allowPartialReligiousHierarchyMatch', 'openToAllTraditions',
+                         'preferredHijabStatus', 'hijabMandatory',
+                         'preferredNationalities', 'nationalityMandatory',
+                         'preferredOriginLocations', 'originLocationMandatory',
+                         'preferredResidenceLocations', 'residenceLocationMandatory',
+                         'preferredCompoundGeoQueries', 'compoundGeoMandatory',
+                         'preferredMaritalStatuses', 'maritalStatusMandatory',
+                         'acceptedLanguages', 'languageMandatory',
+                         'marriageIntentionMandatory', 'childrenMandatory',
+                         'scoringWeights',
                          'verifiedMembersOnly', 'readReceiptsEnabled',
                          'quietHoursEnabled', 'discreetMode', 'sanctuaryBreak', 'nonNegotiableBoundaries',
                          'presenceStatusEnabled', 'dailyDigestEnabled', 'digestTimeLabel',
@@ -267,14 +313,12 @@ service cloud.firestore {
                          'datingPreferences', 'favoriteVenues', 'passedUids', 'blockedUids', 'reportedUids',
                          'createdAt', 'updatedAt'
                        ]) &&
-                       isValidUserAccountCore(request.resource.data) &&
-                       isValidUserAccountPrefs(request.resource.data);
+                       isValidUserAccount();
 
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        request.auth.uid == userId &&
-                       isValidUserAccountCore(request.resource.data) &&
-                       isValidUserAccountPrefs(request.resource.data) &&
+                       isValidUserAccount() &&
                        request.resource.data.userId == resource.data.userId &&
                        request.resource.data.createdAt == resource.data.createdAt &&
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -287,7 +331,16 @@ service cloud.firestore {
                          'acceptedSchools', 'rejectedTraditions', 'rejectedBranches', 'rejectedSchools',
                          'requiredBeliefs', 'requiredPractices', 'acceptedMarriageIntentions',
                          'requireSameReligion', 'requireSameBranch', 'requireSameSchool',
-                         'acceptUnknownReligiousDetails', 'openToAllTraditions', 'scoringWeights',
+                         'acceptUnknownReligiousDetails', 'allowPartialReligiousHierarchyMatch', 'openToAllTraditions',
+                         'preferredHijabStatus', 'hijabMandatory',
+                         'preferredNationalities', 'nationalityMandatory',
+                         'preferredOriginLocations', 'originLocationMandatory',
+                         'preferredResidenceLocations', 'residenceLocationMandatory',
+                         'preferredCompoundGeoQueries', 'compoundGeoMandatory',
+                         'preferredMaritalStatuses', 'maritalStatusMandatory',
+                         'acceptedLanguages', 'languageMandatory',
+                         'marriageIntentionMandatory', 'childrenMandatory',
+                         'scoringWeights',
                          'verifiedMembersOnly', 'readReceiptsEnabled',
                          'quietHoursEnabled', 'discreetMode', 'sanctuaryBreak', 'nonNegotiableBoundaries',
                          'presenceStatusEnabled', 'dailyDigestEnabled', 'digestTimeLabel',
@@ -407,6 +460,8 @@ service cloud.firestore {
                          'phoneVerified', 'photoVerified', 'idVerified', 'discoverable', 'compatibilityHighlights',
                          'datingIntentions', 'childrenStatus', 'familyPlans',
                          'drugs', 'smoking', 'marijuana', 'drinking', 'politics', 'datingPreferences',
+                         'hijabStatus', 'hasChildren', 'childrenCount', 'willingToMarryWithChildren',
+                         'nationalities', 'originGeo', 'residenceGeo', 'nativeLanguage', 'spokenLanguages',
                          'religionId', 'branchId', 'schoolId', 'secondarySchoolIds',
                          'beliefs', 'religiousPractices', 'religiousImportance', 'marriageIntention',
                          'familyExpectations', 'languagePreferences',
@@ -460,6 +515,8 @@ service cloud.firestore {
                          'phoneVerified', 'photoVerified', 'idVerified', 'discoverable', 'compatibilityHighlights',
                          'datingIntentions', 'childrenStatus', 'familyPlans',
                          'drugs', 'smoking', 'marijuana', 'drinking', 'politics', 'datingPreferences',
+                         'hijabStatus', 'hasChildren', 'childrenCount', 'willingToMarryWithChildren',
+                         'nationalities', 'originGeo', 'residenceGeo', 'nativeLanguage', 'spokenLanguages',
                          'religionId', 'branchId', 'schoolId', 'secondarySchoolIds',
                          'beliefs', 'religiousPractices', 'religiousImportance', 'marriageIntention',
                          'familyExpectations', 'languagePreferences',

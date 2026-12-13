@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.domain.catalog.GeoAddressTier
+import com.example.domain.catalog.OrynFaithCatalog
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionLike
 import com.example.domain.model.DatingPreferences
@@ -12,6 +14,10 @@ import com.example.domain.model.UserAccount
 import com.google.firebase.Timestamp
 import java.util.Date
 
+/**
+ * Local interactive demo personas and conversations.
+ * Used exclusively when `isLocalSession == true`; strictly excluded from live production discovery.
+ */
 object OrynDemoSeedData {
 
     fun mayaProfile(uid: String = DemoPersona.MAYA.userId): DiscoveryProfile = DiscoveryProfile(
@@ -22,18 +28,42 @@ object OrynDemoSeedData {
         gender = "Woman",
         interestedIn = listOf("Man"),
         maritalStatus = "Single",
-        bio = "Architectural designer shaping quiet urban spaces, Sunday espresso rituals, and meaningful life beginnings rooted in curiosity and grace.",
-        faith = "Hindu",
-        faithBranch = "Vaishnavism",
-        schoolOfThought = "Contemplative Bhakti",
+        bio = "Architectural designer shaping quiet urban spaces, Sunday espresso rituals, and a sincere faith-grounded home.",
+        faith = "Christianity",
+        faithBranch = "Eastern Orthodox",
+        schoolOfThought = "Greek Orthodox",
         practiceLevel = "Contemplative & Steady",
-        dietaryLiving = "Vegetarian / Plant-Forward",
+        dietaryLiving = "Balanced & Mindful",
         reflectionHabit = "Morning reflection and gratitude journal",
+        hijabStatus = OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB,
+        hasChildren = false,
+        childrenCount = 0,
+        willingToMarryWithChildren = "Open",
         heightCm = 170,
         fitnessRhythm = "Pilates & long Thames walks",
-        heritage = "British South Asian",
+        heritage = "British & Mediterranean",
         primaryNationality = "GBR",
         dualNationality = "CAN",
+        nationalities = listOf("GBR", "CAN"),
+        originGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "Oxford",
+            district = "Jericho"
+        ),
+        residenceGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "London",
+            district = "Marylebone"
+        ),
+        nativeLanguage = "English",
+        spokenLanguages = listOf("English", "Arabic", "French"),
+        languagePreferences = listOf("English", "Arabic", "French"),
         hometown = "Oxford, United Kingdom",
         occupation = "Architectural Designer",
         companyOrStudio = "Studio Foster",
@@ -45,7 +75,7 @@ object OrynDemoSeedData {
         longitude = -0.1554,
         lifestyleTags = listOf("Architecture", "Quiet Mornings", "Ceramics", "Tea Rituals", "Bookshops"),
         promptQuestion = "My non-negotiable on values and intentional life...",
-        promptAnswer = "Finding stillness between design deadlines, quiet Sunday morning espresso, and traveling with intention.",
+        promptAnswer = "Building a warm, honest marriage anchored in mutual respect, grace, and intentional presence.",
         secondaryPromptQuestion = "A typical weekend morning looks like...",
         secondaryPromptAnswer = "Brewing single-origin pour-over and wandering through architectural bookstores.",
         voiceIntroLabel = "Why slow mornings matter most",
@@ -60,9 +90,10 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        compatibilityHighlights = listOf("Contemplative Rhythm", "Marylebone • London", "85%+ Profile Depth"),
-        datingIntentions = "Life partner",
-        childrenStatus = "Don't have children",
+        compatibilityHighlights = listOf("Contemplative Rhythm", "Marylebone • London", "Verified Member"),
+        marriageIntention = "Seeking marriage within 1–2 years",
+        datingIntentions = "Seeking marriage within 1–2 years",
+        childrenStatus = "No",
         familyPlans = "Want children",
         drugs = "No",
         smoking = "No",
@@ -74,10 +105,12 @@ object OrynDemoSeedData {
             heightMinCm = 173,
             heightMaxCm = 196,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
-            children = PreferenceCategoryFilter(listOf("Don't have children"), dealbreaker = false),
+            datingIntentions = PreferenceCategoryFilter(
+                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
+                dealbreaker = false
+            ),
+            children = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
-            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             drinking = PreferenceCategoryFilter(listOf("No", "Sometimes"), dealbreaker = false),
             education = PreferenceCategoryFilter(listOf("Undergrad", "Postgrad"), dealbreaker = false)
@@ -92,19 +125,43 @@ object OrynDemoSeedData {
         gender = "Man",
         interestedIn = listOf("Woman"),
         maritalStatus = "Single",
-        bio = "Urban planner designing walkable, green neighborhoods. Drawn to thoughtful dialogue, classical chess, architecture, and unhurried companionship.",
-        faith = "Muslim",
+        bio = "Urban planner designing walkable, green neighborhoods. Seeking a sincere marriage built on faith, warmth, and thoughtful companionship.",
+        faith = "Islam",
         faithBranch = "Sunni",
         schoolOfThought = "Hanafi",
         practiceLevel = "Practicing Regularly",
         dietaryLiving = "Halal / Conscious Dining",
         reflectionHabit = "Daily prayers & quiet stillness",
+        hijabStatus = "",
+        hasChildren = false,
+        childrenCount = 0,
+        willingToMarryWithChildren = "Open",
         heightCm = 181,
         fitnessRhythm = "Running & weekend rowing",
         heritage = "Levantine & British",
         primaryNationality = "GBR",
         dualNationality = "JOR",
-        hometown = "Cambridge, United Kingdom",
+        nationalities = listOf("GBR", "JOR"),
+        originGeo = GeoAddressTier(
+            region = "Middle East",
+            countryIso3 = "JOR",
+            countryName = "Jordan",
+            adminDivision = "Amman Governorate",
+            city = "Amman",
+            district = "Abdoun"
+        ),
+        residenceGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "London",
+            district = "Clerkenwell"
+        ),
+        nativeLanguage = "Arabic",
+        spokenLanguages = listOf("Arabic", "English"),
+        languagePreferences = listOf("Arabic", "English"),
+        hometown = "Amman, Jordan",
         occupation = "Senior Urban Planner",
         companyOrStudio = "Civic Commons Lab",
         education = "MSc Urbanism",
@@ -115,9 +172,9 @@ object OrynDemoSeedData {
         longitude = -0.1045,
         lifestyleTags = listOf("Urban Design", "Chess", "Independent Bookshops", "Nature Walks", "Community Service"),
         promptQuestion = "Together, we could...",
-        promptAnswer = "Trade book notes over mint tea, explore hidden courtyards, and play an unhurried game of correspondence chess.",
+        promptAnswer = "Trade book notes over mint tea, build a welcoming Muslim home, and play unhurried chess.",
         secondaryPromptQuestion = "What brings me peace right now...",
-        secondaryPromptAnswer = "Early dawn reflection before London wakes up and sketching transit plazas by hand.",
+        secondaryPromptAnswer = "Fajr stillness before London wakes up and sketching transit plazas by hand.",
         voiceIntroLabel = "A favorite bookshop & morning mint tea",
         voiceIntroSeconds = 31,
         photoUrl = "drawable://img_omar_portrait",
@@ -131,8 +188,9 @@ object OrynDemoSeedData {
         idVerified = true,
         discoverable = true,
         compatibilityHighlights = listOf("Shared Values", "2 km away", "ID & Phone Verified"),
-        datingIntentions = "Life partner",
-        childrenStatus = "Don't have children",
+        marriageIntention = "Seeking marriage within 1 year",
+        datingIntentions = "Seeking marriage within 1 year",
+        childrenStatus = "No",
         familyPlans = "Want children",
         drugs = "No",
         smoking = "No",
@@ -144,13 +202,14 @@ object OrynDemoSeedData {
             heightMinCm = 158,
             heightMaxCm = 178,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
-            children = PreferenceCategoryFilter(listOf("Don't have children"), dealbreaker = false),
+            datingIntentions = PreferenceCategoryFilter(
+                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
+                dealbreaker = false
+            ),
+            children = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
-            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            marijuana = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            drinking = PreferenceCategoryFilter(listOf("No", "Sometimes"), dealbreaker = false),
+            drinking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             education = PreferenceCategoryFilter(listOf("Undergrad", "Postgrad"), dealbreaker = false)
         )
     )
@@ -162,18 +221,43 @@ object OrynDemoSeedData {
         gender = "Woman",
         interestedIn = listOf("Man"),
         maritalStatus = "Single",
-        bio = "Clinical psychologist specializing in mindfulness and narrative therapy. Warm tea rituals, botanical gardens, and intentional presence.",
-        faith = "Muslim",
-        faithBranch = "Sufi / Contemplative",
-        schoolOfThought = "Universal Reflection",
+        bio = "Clinical psychologist specializing in mindfulness and family wellbeing. Seeking a marriage grounded in sincerity and emotional clarity.",
+        faith = "Islam",
+        faithBranch = "Other Islamic traditions",
+        schoolOfThought = "Sufi / Contemplative",
         practiceLevel = "Contemplative & Steady",
-        dietaryLiving = "Mindful & Conscious Dining",
+        dietaryLiving = "Halal / Conscious Dining",
         reflectionHabit = "Morning reflection and gratitude journal",
+        hijabStatus = OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB,
+        hasChildren = false,
+        childrenCount = 0,
+        willingToMarryWithChildren = "Open",
         heightCm = 167,
         fitnessRhythm = "Vinyasa & cycling",
-        heritage = "Persian-British",
-        primaryNationality = "GBR",
-        hometown = "Kensington, London",
+        heritage = "Syrian & British",
+        primaryNationality = "SYR",
+        dualNationality = "GBR",
+        nationalities = listOf("SYR", "GBR"),
+        originGeo = GeoAddressTier(
+            region = "Middle East",
+            countryIso3 = "SYR",
+            countryName = "Syria",
+            adminDivision = "Damascus Governorate",
+            city = "Damascus",
+            district = "Al Malki"
+        ),
+        residenceGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "London",
+            district = "Kensington"
+        ),
+        nativeLanguage = "Arabic",
+        spokenLanguages = listOf("Arabic", "English"),
+        languagePreferences = listOf("Arabic", "English"),
+        hometown = "Damascus, Syria",
         occupation = "Clinical Psychologist",
         companyOrStudio = "Harbour Practice",
         education = "DClinPsy",
@@ -186,7 +270,7 @@ object OrynDemoSeedData {
         promptQuestion = "On Sunday mornings, you'll find me...",
         promptAnswer = "Journal open beside saffron cardamom tea before walking toward Kensington Gardens.",
         secondaryPromptQuestion = "I appreciate someone who...",
-        secondaryPromptAnswer = "Listens to understand rather than rush, and values emotional clarity.",
+        secondaryPromptAnswer = "Listens to understand rather than rush, and values emotional clarity in marriage.",
         voiceIntroLabel = "Warm greetings & weekend reflections",
         voiceIntroSeconds = 22,
         photoUrl = "drawable://img_soraya_portrait",
@@ -199,22 +283,25 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        datingIntentions = "Long-term relationship",
-        childrenStatus = "Don't have children",
+        marriageIntention = "Seeking marriage within 1–2 years",
+        datingIntentions = "Seeking marriage within 1–2 years",
+        childrenStatus = "No",
         familyPlans = "Want children",
         drugs = "No",
         smoking = "No",
         marijuana = "No",
         drinking = "No",
-        politics = "Liberal",
+        politics = "Moderate",
         datingPreferences = DatingPreferences(
             heightOpenToAll = false,
             heightMinCm = 172,
             heightMaxCm = 194,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
+            datingIntentions = PreferenceCategoryFilter(
+                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
+                dealbreaker = false
+            ),
             familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
-            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             education = PreferenceCategoryFilter(listOf("Postgrad"), dealbreaker = false)
         )
@@ -227,18 +314,42 @@ object OrynDemoSeedData {
         gender = "Man",
         interestedIn = listOf("Woman"),
         maritalStatus = "Single",
-        bio = "Botanical curator caring for heritage glasshouses. Grounded in stewardship, contemplative faith, home-cooked dinners, and acoustic folk.",
-        faith = "Christian",
+        bio = "Botanical curator caring for heritage glasshouses. Grounded in Christian faith, family stewardship, home-cooked dinners, and acoustic folk.",
+        faith = "Christianity",
         faithBranch = "Catholic",
-        schoolOfThought = "Ignatian Contemplative",
+        schoolOfThought = "Roman Catholic",
         practiceLevel = "Contemplative & Steady",
         dietaryLiving = "Balanced & Mindful",
-        reflectionHabit = "Mindful walks & contemplative silence",
+        reflectionHabit = "Weekly church / mosque community gathering",
+        hijabStatus = "",
+        hasChildren = false,
+        childrenCount = 0,
+        willingToMarryWithChildren = "Yes",
         heightCm = 183,
         fitnessRhythm = "Rowing & coastal hikes",
-        heritage = "Spanish & British",
+        heritage = "Lebanese & British",
         primaryNationality = "GBR",
-        dualNationality = "ESP",
+        dualNationality = "LBN",
+        nationalities = listOf("GBR", "LBN"),
+        originGeo = GeoAddressTier(
+            region = "Middle East",
+            countryIso3 = "LBN",
+            countryName = "Lebanon",
+            adminDivision = "Mount Lebanon Governorate",
+            city = "Jounieh",
+            district = "Kaslik"
+        ),
+        residenceGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "London",
+            district = "Kew Gardens"
+        ),
+        nativeLanguage = "English",
+        spokenLanguages = listOf("English", "Arabic", "French"),
+        languagePreferences = listOf("English", "Arabic"),
         hometown = "Richmond, London",
         occupation = "Botanical Curator",
         companyOrStudio = "Royal Conservatory",
@@ -250,7 +361,7 @@ object OrynDemoSeedData {
         longitude = -0.2956,
         lifestyleTags = listOf("Botanicals", "Acoustic Music", "Culinary Arts", "Nature Walks", "Volunteering"),
         promptQuestion = "My non-negotiable on values and intentional life...",
-        promptAnswer = "Kindness under pressure, patience with seasons of growth, and keeping phones away at dinner.",
+        promptAnswer = "Kindness under pressure, patience in marriage, and keeping phones away at the dinner table.",
         secondaryPromptQuestion = "Together, we could...",
         secondaryPromptAnswer = "Cook slow Mediterranean dinners and wander winter glasshouses while it rains outside.",
         voiceIntroLabel = "Walk through the palm house",
@@ -265,8 +376,9 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        datingIntentions = "Life partner",
-        childrenStatus = "Don't have children",
+        marriageIntention = "Seeking marriage within 1 year",
+        datingIntentions = "Seeking marriage within 1 year",
+        childrenStatus = "No",
         familyPlans = "Want children",
         drugs = "No",
         smoking = "No",
@@ -275,10 +387,12 @@ object OrynDemoSeedData {
         politics = "Moderate",
         datingPreferences = DatingPreferences(
             heightOpenToAll = true,
-            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
-            children = PreferenceCategoryFilter(listOf("Don't have children", "Have children"), dealbreaker = false),
+            datingIntentions = PreferenceCategoryFilter(
+                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
+                dealbreaker = false
+            ),
+            children = PreferenceCategoryFilter(listOf("No", "Yes"), dealbreaker = false),
             familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
-            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
         )
     )
@@ -290,19 +404,43 @@ object OrynDemoSeedData {
         gender = "Man",
         interestedIn = listOf("Woman"),
         maritalStatus = "Single",
-        bio = "Acoustic engineer crafting concert halls and quiet sanctuaries. Love analog photography, slow travel, and thoughtful conversation.",
-        faith = "Spiritual",
-        faithBranch = "Interfaith Roots",
-        schoolOfThought = "Contemplative Living",
-        practiceLevel = "Philosophical & Values-Focused",
-        dietaryLiving = "Vegetarian / Plant-Forward",
+        bio = "Acoustic engineer crafting concert halls and quiet sanctuaries. Seeking a family-oriented marriage grounded in kindness and faith.",
+        faith = "Islam",
+        faithBranch = "Sunni",
+        schoolOfThought = "Maliki",
+        practiceLevel = "Moderate & Growing",
+        dietaryLiving = "Halal / Conscious Dining",
         reflectionHabit = "Morning reflection and gratitude journal",
+        hijabStatus = "",
+        hasChildren = false,
+        childrenCount = 0,
+        willingToMarryWithChildren = "Open",
         heightCm = 179,
         fitnessRhythm = "Swimming & bouldering",
         heritage = "Moroccan & Canadian",
-        primaryNationality = "CAN",
-        dualNationality = "GBR",
-        hometown = "Montreal, Canada",
+        primaryNationality = "MAR",
+        dualNationality = "CAN",
+        nationalities = listOf("MAR", "CAN"),
+        originGeo = GeoAddressTier(
+            region = "North Africa",
+            countryIso3 = "MAR",
+            countryName = "Morocco",
+            adminDivision = "Rabat-Salé-Kénitra",
+            city = "Rabat",
+            district = "Agdal"
+        ),
+        residenceGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "London",
+            district = "Shoreditch"
+        ),
+        nativeLanguage = "Arabic",
+        spokenLanguages = listOf("Arabic", "French", "English"),
+        languagePreferences = listOf("Arabic", "French", "English"),
+        hometown = "Rabat, Morocco",
         occupation = "Acoustic Engineer",
         companyOrStudio = "Resonance Studio",
         education = "MEng Acoustics",
@@ -323,23 +461,25 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        datingIntentions = "Long-term, open to short",
-        childrenStatus = "Don't have children",
-        familyPlans = "Open to children",
+        marriageIntention = "Serious marriage intention",
+        datingIntentions = "Serious marriage intention",
+        childrenStatus = "No",
+        familyPlans = "Want children",
         drugs = "No",
         smoking = "No",
-        marijuana = "Sometimes",
-        drinking = "Sometimes",
-        politics = "Liberal",
+        marijuana = "No",
+        drinking = "No",
+        politics = "Moderate",
         datingPreferences = DatingPreferences(
             heightOpenToAll = false,
             heightMinCm = 156,
             heightMaxCm = 180,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(listOf("Long-term relationship", "Long-term, open to short"), dealbreaker = false),
-            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            politics = PreferenceCategoryFilter(listOf("Liberal", "Moderate"), dealbreaker = false)
+            datingIntentions = PreferenceCategoryFilter(
+                listOf("Seeking marriage within 1–2 years", "Serious marriage intention"),
+                dealbreaker = false
+            ),
+            smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
         )
     )
 
@@ -350,19 +490,43 @@ object OrynDemoSeedData {
         gender = "Woman",
         interestedIn = listOf("Man"),
         maritalStatus = "Single",
-        bio = "Documentary producer spotlighting architecture and craft traditions. Seeking sincerity, warmth, and shared faith-centered values.",
-        faith = "Muslim",
+        bio = "Documentary producer spotlighting architecture and craft traditions. Seeking sincerity, warmth, and a devout Muslim marriage.",
+        faith = "Islam",
         faithBranch = "Sunni",
         schoolOfThought = "Shafi'i",
         practiceLevel = "Practicing Regularly",
-        dietaryLiving = "Halal / Conscious Dining",
+        dietaryLiving = "Halal / Zabiha Strict",
         reflectionHabit = "Daily prayers & quiet stillness",
+        hijabStatus = OrynFaithCatalog.HIJAB_STATUS_HIJAB,
+        hasChildren = false,
+        childrenCount = 0,
+        willingToMarryWithChildren = "No",
         heightCm = 165,
         fitnessRhythm = "Morning jogs & stretching",
-        heritage = "Egyptian-British",
-        primaryNationality = "GBR",
-        dualNationality = "EGY",
-        hometown = "Notting Hill, London",
+        heritage = "Egyptian & British",
+        primaryNationality = "EGY",
+        dualNationality = "GBR",
+        nationalities = listOf("EGY", "GBR"),
+        originGeo = GeoAddressTier(
+            region = "North Africa",
+            countryIso3 = "EGY",
+            countryName = "Egypt",
+            adminDivision = "Cairo Governorate",
+            city = "Cairo",
+            district = "Maadi"
+        ),
+        residenceGeo = GeoAddressTier(
+            region = "Europe",
+            countryIso3 = "GBR",
+            countryName = "United Kingdom",
+            adminDivision = "London & South East",
+            city = "London",
+            district = "Notting Hill"
+        ),
+        nativeLanguage = "Arabic",
+        spokenLanguages = listOf("Arabic", "English"),
+        languagePreferences = listOf("Arabic", "English"),
+        hometown = "Cairo, Egypt",
         occupation = "Documentary Producer",
         companyOrStudio = "Crescent Frame Docs",
         education = "BA Film & Anthropology",
@@ -383,8 +547,9 @@ object OrynDemoSeedData {
         photoVerified = true,
         idVerified = true,
         discoverable = true,
-        datingIntentions = "Life partner",
-        childrenStatus = "Don't have children",
+        marriageIntention = "Family-involved marriage introduction",
+        datingIntentions = "Family-involved marriage introduction",
+        childrenStatus = "No",
         familyPlans = "Want children",
         drugs = "No",
         smoking = "No",
@@ -396,10 +561,12 @@ object OrynDemoSeedData {
             heightMinCm = 174,
             heightMaxCm = 195,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(listOf("Life partner", "Long-term relationship"), dealbreaker = false),
-            children = PreferenceCategoryFilter(listOf("Don't have children"), dealbreaker = false),
+            datingIntentions = PreferenceCategoryFilter(
+                listOf("Seeking marriage within 1 year", "Family-involved marriage introduction"),
+                dealbreaker = false
+            ),
+            children = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
-            drugs = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             drinking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
         )
@@ -408,7 +575,7 @@ object OrynDemoSeedData {
     fun demoAccountFor(persona: DemoPersona, profile: DiscoveryProfile): UserAccount = UserAccount(
         userId = profile.userId,
         email = when (persona) {
-            DemoPersona.MAYA -> "maya.patel@privaterelay.oryn.app"
+            DemoPersona.MAYA -> "maya.demo@privaterelay.oryn.app"
             DemoPersona.OMAR -> "omar.almansoor@privaterelay.oryn.app"
             DemoPersona.CUSTOM -> "member@privaterelay.oryn.app"
         },
@@ -433,8 +600,8 @@ object OrynDemoSeedData {
         reachMode = "local",
         priorityOrder = "local_first",
         spiritualReach = true,
-        targetCountries = listOf("GBR", "CAN", "USA"),
-        targetSubregions = listOf("London & South East", "Ontario"),
+        targetCountries = listOf("GBR", "EGY", "SAU", "ARE"),
+        targetSubregions = listOf("London & South East"),
         acceptedTraditions = emptyList(),
         openToAllTraditions = true,
         verifiedMembersOnly = false,
@@ -471,14 +638,14 @@ object OrynDemoSeedData {
                     fromDisplayName = "Daniel",
                     fromAge = 31L,
                     fromCity = "Kew Gardens, London",
-                    fromFaithSummary = "Christian • Catholic • Ignatian Contemplative",
+                    fromFaithSummary = "Christianity • Catholic • Roman Catholic",
                     fromVerified = true,
                     fromPhotoUrl = "drawable://img_daniel_portrait",
                     toDisplayName = myProfile.displayName,
                     toPhotoUrl = myProfile.photoUrl,
                     interactionType = "prompt_reply",
                     promptQuestion = myProfile.promptQuestion,
-                    note = "That harmony between studio sketches and unhurried Sunday espresso feels wonderfully grounded. Would love to swap conservatory recommendations.",
+                    note = "That harmony between studio sketches and Sunday mornings feels wonderfully grounded. Would love to introduce ourselves sincerely.",
                     status = "pending",
                     createdAt = now
                 ),
@@ -490,7 +657,7 @@ object OrynDemoSeedData {
                     fromDisplayName = "Tariq",
                     fromAge = 32L,
                     fromCity = "Shoreditch, London",
-                    fromFaithSummary = "Spiritual • Interfaith Roots",
+                    fromFaithSummary = "Islam • Sunni • Maliki",
                     fromVerified = true,
                     fromPhotoUrl = "drawable://img_omar_portrait",
                     toDisplayName = myProfile.displayName,
@@ -512,7 +679,7 @@ object OrynDemoSeedData {
                     fromDisplayName = "Soraya",
                     fromAge = 29L,
                     fromCity = "Kensington, London",
-                    fromFaithSummary = "Muslim • Sufi / Contemplative",
+                    fromFaithSummary = "Islam • Sufi / Contemplative",
                     fromVerified = true,
                     fromPhotoUrl = "drawable://img_soraya_portrait",
                     toDisplayName = myProfile.displayName,
@@ -531,7 +698,7 @@ object OrynDemoSeedData {
                     fromDisplayName = "Maryam",
                     fromAge = 27L,
                     fromCity = "Notting Hill, London",
-                    fromFaithSummary = "Muslim • Sunni • Shafi'i",
+                    fromFaithSummary = "Islam • Sunni • Shafi'i",
                     fromVerified = true,
                     fromPhotoUrl = "drawable://img_maya_portrait",
                     toDisplayName = myProfile.displayName,
@@ -545,7 +712,7 @@ object OrynDemoSeedData {
             )
 
             else -> {
-                if (myProfile.gender.equals("Man", ignoreCase = true)) {
+                if (myProfile.gender.equals("Man", ignoreCase = true) || myProfile.gender.equals("Male", ignoreCase = true)) {
                     listOf(
                         ConnectionLike(
                             id = "like_soraya_to_custom",
@@ -555,14 +722,14 @@ object OrynDemoSeedData {
                             fromDisplayName = "Soraya",
                             fromAge = 29L,
                             fromCity = "Kensington, London",
-                            fromFaithSummary = "Muslim • Sufi / Contemplative",
+                            fromFaithSummary = "Islam • Sufi / Contemplative",
                             fromVerified = true,
                             fromPhotoUrl = "drawable://img_soraya_portrait",
                             toDisplayName = myProfile.displayName,
                             toPhotoUrl = myProfile.photoUrl,
                             interactionType = "prompt_reply",
                             promptQuestion = myProfile.promptQuestion.ifBlank { "My values & rhythm..." },
-                            note = "Loved reading your story—calm morning rituals resonate deeply.",
+                            note = "Loved reading your story—sincere marriage intentions resonate deeply.",
                             status = "pending",
                             createdAt = now
                         )
@@ -577,14 +744,14 @@ object OrynDemoSeedData {
                             fromDisplayName = "Daniel",
                             fromAge = 31L,
                             fromCity = "Kew Gardens, London",
-                            fromFaithSummary = "Christian • Catholic • Ignatian Contemplative",
+                            fromFaithSummary = "Christianity • Catholic • Roman Catholic",
                             fromVerified = true,
                             fromPhotoUrl = "drawable://img_daniel_portrait",
                             toDisplayName = myProfile.displayName,
                             toPhotoUrl = myProfile.photoUrl,
                             interactionType = "prompt_reply",
                             promptQuestion = myProfile.promptQuestion.ifBlank { "My values & rhythm..." },
-                            note = "Loved reading your story—calm morning rituals resonate deeply.",
+                            note = "Loved reading your story—sincere marriage intentions resonate deeply.",
                             status = "pending",
                             createdAt = now
                         )
@@ -600,7 +767,10 @@ object OrynDemoSeedData {
         val minus14Min = Timestamp(Date(nowMs - 14 * 60_000L))
         val minus7Min = Timestamp(Date(nowMs - 7 * 60_000L))
         val minus25Min = Timestamp(Date(nowMs - 25 * 60_000L))
-        return if (activeUid == DemoPersona.OMAR.userId || myProfile.gender.equals("Man", ignoreCase = true)) {
+        return if (activeUid == DemoPersona.OMAR.userId ||
+            myProfile.gender.equals("Man", ignoreCase = true) ||
+            myProfile.gender.equals("Male", ignoreCase = true)
+        ) {
             val matchId = "demo_match_maya_omar"
             val match = MatchThread(
                 id = matchId,
@@ -627,7 +797,7 @@ object OrynDemoSeedData {
                     id = "m_1",
                     senderUid = activeUid,
                     participantUids = match.participantUids,
-                    text = "Hi Maya — your note on stillness between deadlines felt refreshing. Which architecture book is beside your espresso lately?",
+                    text = "Hi Maya — your note on building a grounded home felt refreshing. Which architecture book is beside your espresso lately?",
                     messageType = "text",
                     createdAt = minus14Min
                 ),
@@ -746,7 +916,7 @@ object OrynDemoSeedData {
             "call" in lower || "voice" in lower ->
                 "That sounds really thoughtful. Anytime this week works nicely for an unhurried mindful conversation."
             else ->
-                "Thank you for sharing that thoughtfully, $partnerName appreciates genuine pace and clarity. What has been inspiring your week most?"
+                "Thank you for sharing that thoughtfully, $partnerName appreciates sincere marriage intention and clarity. What has been inspiring your week most?"
         }
     }
 }

@@ -1,8 +1,12 @@
 package com.example.domain.matching
 
+import com.example.domain.catalog.CompoundGeoNationalityRule
+import com.example.domain.catalog.GeoAddressTier
+import com.example.domain.catalog.OrynFaithCatalog
 import com.example.domain.matching.ontology.ConceptCategory
 import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.matching.semantic.SemanticEmbeddingMatcher
+import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
 import kotlin.math.atan2
@@ -14,6 +18,12 @@ import kotlin.math.sqrt
 enum class BinaryPartition {
     MAN,
     WOMAN
+}
+
+enum class MutualMatchStatus(val badgeLabel: String) {
+    ONE_WAY_ELIGIBLE("Eligible for You"),
+    RECIPROCAL_COMPATIBLE("Reciprocal Fit"),
+    MUTUAL_MATCH("Mutual Match")
 }
 
 enum class MissingDataPolicy {
@@ -42,7 +52,10 @@ enum class DimensionId {
     SEMANTIC_IDENTITY,
     BELIEFS_VALUES,
     FAMILY_EXPECTATIONS,
-    RELATIONSHIP_GOALS
+    RELATIONSHIP_GOALS,
+    NATIONALITY_FIT,
+    GEO_HIERARCHY,
+    LANGUAGE_FIT
 }
 
 data class DimensionSpec(
@@ -72,11 +85,16 @@ data class EligibilityPolicy(
     val enforceSameReligionBranchSchool: Boolean = true,
     val enforceRequiredBeliefsAndPractices: Boolean = true,
     val enforceMarriageIntentionConstraint: Boolean = true,
+    val rejectNonMarriageIntentions: Boolean = true,
+    val enforceHijabPreference: Boolean = true,
+    val enforceNationalityAndGeoFilters: Boolean = true,
+    val enforceLanguageFilters: Boolean = true,
+    val enforceMaritalAndChildrenFilters: Boolean = true,
     val minCompletenessThreshold: Double = 0.0
 )
 
 data class ScoringConfiguration(
-    val version: String = "oryn.hybrid.v3",
+    val version: String = "oryn.marriage.v4",
     val dimensionSpecs: List<DimensionSpec> = defaultDimensions(),
     val aggregationMode: ReciprocalAggregationMode = ReciprocalAggregationMode.GEOMETRIC_MEAN,
     val asymmetricAlpha: Double = 0.5,
@@ -123,23 +141,31 @@ data class ScoringConfiguration(
 
     companion object {
         fun defaultDimensions(): List<DimensionSpec> = listOf(
-            DimensionSpec(DimensionId.FAITH_ALIGN, "Worldview & Tradition", 0.30),
-            DimensionSpec(DimensionId.PRACTICE_LIFESTYLE, "Practice & Daily Rhythm", 0.20),
-            DimensionSpec(DimensionId.SHARED_INTERESTS, "Shared Values & Interests", 0.14),
-            DimensionSpec(DimensionId.SEMANTIC_IDENTITY, "Multilingual Semantic Resonance", 0.12),
-            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.10),
-            DimensionSpec(DimensionId.LIFE_CHAPTER, "Life Chapter & Goals", 0.08),
-            DimensionSpec(DimensionId.BACKGROUND_DEPTH, "Background & Profile Depth", 0.06)
+            DimensionSpec(DimensionId.FAITH_ALIGN, "Worldview & Tradition", 0.25),
+            DimensionSpec(DimensionId.PRACTICE_LIFESTYLE, "Practice & Daily Rhythm", 0.16),
+            DimensionSpec(DimensionId.RELATIONSHIP_GOALS, "Marriage Intention & Readiness", 0.10),
+            DimensionSpec(DimensionId.FAMILY_EXPECTATIONS, "Family & Children Fit", 0.09),
+            DimensionSpec(DimensionId.NATIONALITY_FIT, "Nationality Alignment", 0.08),
+            DimensionSpec(DimensionId.GEO_HIERARCHY, "Origin & Residence Geo", 0.08),
+            DimensionSpec(DimensionId.LANGUAGE_FIT, "Spoken Languages", 0.06),
+            DimensionSpec(DimensionId.SEMANTIC_IDENTITY, "Multilingual Semantic Resonance", 0.08),
+            DimensionSpec(DimensionId.SHARED_INTERESTS, "Shared Values & Interests", 0.05),
+            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.03),
+            DimensionSpec(DimensionId.LIFE_CHAPTER, "Marital Readiness", 0.01),
+            DimensionSpec(DimensionId.BACKGROUND_DEPTH, "Background & Profile Depth", 0.01)
         )
 
         fun hybridReligiousFocus(): List<DimensionSpec> = listOf(
-            DimensionSpec(DimensionId.FAITH_ALIGN, "Religion, Branch & School", 0.28),
-            DimensionSpec(DimensionId.BELIEFS_VALUES, "Core Beliefs & Values", 0.16),
-            DimensionSpec(DimensionId.PRACTICE_LIFESTYLE, "Religious Practice & Rhythm", 0.16),
+            DimensionSpec(DimensionId.FAITH_ALIGN, "Religion, Branch & School", 0.26),
+            DimensionSpec(DimensionId.BELIEFS_VALUES, "Core Beliefs & Values", 0.14),
+            DimensionSpec(DimensionId.PRACTICE_LIFESTYLE, "Religious Practice & Rhythm", 0.14),
             DimensionSpec(DimensionId.FAMILY_EXPECTATIONS, "Family Expectations", 0.12),
             DimensionSpec(DimensionId.RELATIONSHIP_GOALS, "Marriage & Relationship Goals", 0.10),
-            DimensionSpec(DimensionId.SEMANTIC_IDENTITY, "Multilingual Semantic Resonance", 0.10),
-            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.08)
+            DimensionSpec(DimensionId.NATIONALITY_FIT, "Nationality Fit", 0.07),
+            DimensionSpec(DimensionId.GEO_HIERARCHY, "Hierarchical Geography", 0.07),
+            DimensionSpec(DimensionId.LANGUAGE_FIT, "Language Fit", 0.04),
+            DimensionSpec(DimensionId.SEMANTIC_IDENTITY, "Multilingual Semantic Resonance", 0.04),
+            DimensionSpec(DimensionId.GEOGRAPHIC_PROXIMITY, "Geographic Proximity", 0.02)
         )
     }
 }
@@ -188,7 +214,7 @@ data class MatchingParticipant(
     val likedByUids: Set<String>,
     val acceptedLifeChapters: Set<String>,
     val heightCm: Int = 172,
-    val datingPreferences: com.example.domain.model.DatingPreferences = com.example.domain.model.DatingPreferences(),
+    val datingPreferences: DatingPreferences = DatingPreferences(),
     val datingIntentions: String = "",
     val childrenStatus: String = "",
     val familyPlans: String = "",
@@ -197,6 +223,32 @@ data class MatchingParticipant(
     val marijuana: String = "",
     val drinking: String = "",
     val politics: String = "",
+    val hijabStatus: String = OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED,
+    val hasChildren: Boolean? = null,
+    val childrenCount: Int = 0,
+    val willingToMarryWithChildren: String = "",
+    val nationalities: Set<String> = emptySet(),
+    val originGeo: GeoAddressTier = GeoAddressTier(),
+    val residenceGeo: GeoAddressTier = GeoAddressTier(),
+    val nativeLanguage: String = "",
+    val spokenLanguages: Set<String> = emptySet(),
+    val preferredHijabStatus: String = OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE,
+    val hijabMandatory: Boolean = false,
+    val preferredNationalities: Set<String> = emptySet(),
+    val nationalityMandatory: Boolean = false,
+    val preferredOriginLocations: List<GeoAddressTier> = emptyList(),
+    val originLocationMandatory: Boolean = false,
+    val preferredResidenceLocations: List<GeoAddressTier> = emptyList(),
+    val residenceLocationMandatory: Boolean = false,
+    val preferredCompoundGeoQueries: List<CompoundGeoNationalityRule> = emptyList(),
+    val compoundGeoMandatory: Boolean = false,
+    val preferredMaritalStatuses: Set<String> = emptySet(),
+    val maritalStatusMandatory: Boolean = false,
+    val acceptedLanguages: Set<String> = emptySet(),
+    val languageMandatory: Boolean = false,
+    val marriageIntentionMandatory: Boolean = false,
+    val childrenMandatory: Boolean = false,
+    val allowPartialReligiousHierarchyMatch: Boolean = true,
     val religionId: String = "",
     val branchId: String = "",
     val schoolId: String = "",
@@ -217,7 +269,7 @@ data class MatchingParticipant(
     val requireSameReligion: Boolean = false,
     val requireSameBranch: Boolean = false,
     val requireSameSchool: Boolean = false,
-    val acceptUnknownReligiousDetails: Boolean = true,
+    val acceptUnknownReligiousDetails: Boolean = false,
     val semanticProfileText: String = "",
     val cachedProfileEmbedding: List<Double> = emptyList(),
     val embeddingTextHash: String = "",
@@ -256,16 +308,28 @@ data class MatchingParticipant(
         ).resolvedConceptId
     }
 
+    fun resolvedChildrenYesNo(): String = when (hasChildren) {
+        true -> "Yes"
+        false -> "No"
+        null -> DatingPreferences.normalizeChildrenStatusLabel(childrenStatus)
+    }
+
+    fun allLanguages(): Set<String> =
+        (listOf(nativeLanguage) + spokenLanguages + languagePreferences)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
     fun profileCompletenessRatio(): Double {
         val signals = listOf(
             faith.isNotBlank(),
             faithBranch.isNotBlank(),
             schoolOfThought.isNotBlank(),
             practiceLevel.isNotBlank(),
-            dietaryLiving.isNotBlank(),
+            nationalities.isNotEmpty(),
+            residenceGeo.hasAny(),
             maritalStatus.isNotBlank(),
-            lifestyleTags.isNotEmpty(),
-            education.isNotBlank() || occupation.isNotBlank(),
+            allLanguages().isNotEmpty(),
             beliefs.isNotEmpty() || religiousPractices.isNotEmpty() || reflectionHabit.isNotBlank(),
             marriageIntention.isNotBlank() || datingIntentions.isNotBlank() || familyPlans.isNotBlank()
         )
@@ -300,7 +364,7 @@ data class MatchingParticipant(
         fun from(
             account: UserAccount,
             profile: DiscoveryProfile,
-            isSynthetic: Boolean = profile.userId.startsWith("syn_"),
+            isSynthetic: Boolean = profile.isSynthetic || profile.userId.startsWith("syn_"),
             likedByUids: Set<String> = emptySet(),
             acceptedLifeChapters: Set<String> = emptySet(),
             ontology: ReligiousOntologyRegistry = ReligiousOntologyRegistry.defaultRegistry
@@ -329,6 +393,16 @@ data class MatchingParticipant(
                 bio = profile.bio,
                 promptAnswer = profile.promptAnswer
             )
+            val resolvedNats = profile.resolvedNationalities()
+                .map { it.trim().uppercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val resolvedLangs = profile.resolvedSpokenLanguages().toSet()
+            val resolvedPrefs = if (account.datingPreferences.configuredCount() > 0) {
+                account.datingPreferences
+            } else {
+                profile.datingPreferences
+            }
             return MatchingParticipant(
                 userId = profile.userId.ifBlank { account.userId }.trim(),
                 displayName = profile.displayName.trim(),
@@ -369,11 +443,7 @@ data class MatchingParticipant(
                 likedByUids = likedByUids.toSet(),
                 acceptedLifeChapters = acceptedLifeChapters.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
                 heightCm = profile.heightCm,
-                datingPreferences = if (account.datingPreferences.configuredCount() > 0) {
-                    account.datingPreferences
-                } else {
-                    profile.datingPreferences
-                },
+                datingPreferences = resolvedPrefs,
                 datingIntentions = profile.datingIntentions.trim(),
                 childrenStatus = profile.childrenStatus.trim(),
                 familyPlans = profile.familyPlans.trim(),
@@ -382,6 +452,35 @@ data class MatchingParticipant(
                 marijuana = profile.marijuana.trim(),
                 drinking = profile.drinking.trim(),
                 politics = profile.politics.trim(),
+                hijabStatus = profile.hijabStatus.trim(),
+                hasChildren = profile.hasChildren,
+                childrenCount = profile.childrenCount,
+                willingToMarryWithChildren = profile.willingToMarryWithChildren.trim(),
+                nationalities = resolvedNats,
+                originGeo = profile.resolvedOriginGeo(),
+                residenceGeo = profile.resolvedResidenceGeo(),
+                nativeLanguage = profile.nativeLanguage.trim(),
+                spokenLanguages = resolvedLangs,
+                preferredHijabStatus = account.preferredHijabStatus.trim(),
+                hijabMandatory = account.hijabMandatory || resolvedPrefs.preferredHijabStatus.dealbreaker,
+                preferredNationalities = account.preferredNationalities.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet(),
+                nationalityMandatory = account.nationalityMandatory,
+                preferredOriginLocations = account.preferredOriginLocations,
+                originLocationMandatory = account.originLocationMandatory,
+                preferredResidenceLocations = account.preferredResidenceLocations,
+                residenceLocationMandatory = account.residenceLocationMandatory,
+                preferredCompoundGeoQueries = account.preferredCompoundGeoQueries,
+                compoundGeoMandatory = account.compoundGeoMandatory,
+                preferredMaritalStatuses = (account.preferredMaritalStatuses + resolvedPrefs.maritalStatus.selectedValues)
+                    .map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                maritalStatusMandatory = account.maritalStatusMandatory || resolvedPrefs.maritalStatus.dealbreaker,
+                acceptedLanguages = account.acceptedLanguages.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                languageMandatory = account.languageMandatory,
+                marriageIntentionMandatory = account.marriageIntentionMandatory || resolvedPrefs.datingIntentions.dealbreaker,
+                childrenMandatory = account.childrenMandatory ||
+                    resolvedPrefs.children.dealbreaker ||
+                    resolvedPrefs.willingToMarryWithChildren.dealbreaker,
+                allowPartialReligiousHierarchyMatch = account.allowPartialReligiousHierarchyMatch,
                 religionId = resolvedRelId,
                 branchId = resolvedBrId,
                 schoolId = resolvedSchId,
@@ -456,6 +555,18 @@ enum class EligibilityFailureReason {
     REQUIRED_BELIEF_MISSING,
     REQUIRED_PRACTICE_MISSING,
     MARRIAGE_INTENTION_MISMATCH,
+    CASUAL_INTENTION_REJECTED,
+    HIJAB_PREFERENCE_MISMATCH,
+    HIJAB_UNDISCLOSED_EXCLUDED,
+    NATIONALITY_MISMATCH,
+    NATIONALITY_MISSING_EXCLUDED,
+    ORIGIN_GEO_MISMATCH,
+    RESIDENCE_GEO_MISMATCH,
+    COMPOUND_GEO_NATIONALITY_MISMATCH,
+    LANGUAGE_MISMATCH,
+    MARITAL_STATUS_MISMATCH,
+    WILLING_WITH_CHILDREN_MISMATCH,
+    MISSING_REQUIRED_ATTRIBUTE,
     BELOW_COMPLETENESS_THRESHOLD
 }
 
@@ -484,6 +595,9 @@ data class DirectionalScoreResult(
     val familyExpectationScore: Int = 0,
     val relationshipGoalScore: Int = 0,
     val semanticSimilarityScore: Int = 0,
+    val nationalityScore: Int = 0,
+    val geoHierarchyScore: Int = 0,
+    val languageScore: Int = 0,
     val dataCompletenessScore: Int = 100
 )
 
@@ -503,6 +617,9 @@ data class ReciprocalScoreResult(
     val familyExpectationScore: Int = 0,
     val relationshipGoalScore: Int = 0,
     val semanticSimilarityScore: Int = 0,
+    val nationalityScore: Int = 0,
+    val geoHierarchyScore: Int = 0,
+    val languageScore: Int = 0,
     val dataCompletenessScore: Int = 100,
     val ontologyVersion: String = ReligiousOntologyRegistry.defaultRegistry.version,
     val explanationText: String = "",
@@ -555,7 +672,11 @@ data class RankedDiscoveryItem(
     val distanceKm: Int,
     val reasons: List<String>,
     val explanationText: String = "",
-    val reciprocalScore: ReciprocalScoreResult? = null
+    val reciprocalScore: ReciprocalScoreResult? = null,
+    val mutualStatus: MutualMatchStatus = MutualMatchStatus.ONE_WAY_ELIGIBLE,
+    val seekerToCandidateEligible: Boolean = true,
+    val candidateToSeekerEligible: Boolean = false,
+    val mutualPreferencesVerified: Boolean = false
 )
 
 data class PaginatedDiscoveryResult(

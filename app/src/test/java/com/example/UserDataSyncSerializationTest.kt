@@ -21,7 +21,16 @@ class UserDataSyncSerializationTest {
         "acceptedSchools", "rejectedTraditions", "rejectedBranches", "rejectedSchools",
         "requiredBeliefs", "requiredPractices", "acceptedMarriageIntentions",
         "requireSameReligion", "requireSameBranch", "requireSameSchool",
-        "acceptUnknownReligiousDetails", "openToAllTraditions", "scoringWeights",
+        "acceptUnknownReligiousDetails", "allowPartialReligiousHierarchyMatch", "openToAllTraditions",
+        "preferredHijabStatus", "hijabMandatory",
+        "preferredNationalities", "nationalityMandatory",
+        "preferredOriginLocations", "originLocationMandatory",
+        "preferredResidenceLocations", "residenceLocationMandatory",
+        "preferredCompoundGeoQueries", "compoundGeoMandatory",
+        "preferredMaritalStatuses", "maritalStatusMandatory",
+        "acceptedLanguages", "languageMandatory",
+        "marriageIntentionMandatory", "childrenMandatory",
+        "scoringWeights",
         "verifiedMembersOnly", "readReceiptsEnabled",
         "quietHoursEnabled", "discreetMode", "sanctuaryBreak", "nonNegotiableBoundaries",
         "presenceStatusEnabled", "dailyDigestEnabled", "digestTimeLabel",
@@ -55,9 +64,11 @@ class UserDataSyncSerializationTest {
         "compatibilityHighlights",
         "datingIntentions", "childrenStatus", "familyPlans",
         "drugs", "smoking", "marijuana", "drinking", "politics", "datingPreferences",
+        "hijabStatus", "hasChildren", "childrenCount", "willingToMarryWithChildren",
+        "nationalities", "originGeo", "residenceGeo", "nativeLanguage", "spokenLanguages",
         "religionId", "branchId", "schoolId", "secondarySchoolIds",
         "beliefs", "religiousPractices", "religiousImportance", "marriageIntention",
-        "familyExpectations", "languagePreferences",
+        "familyExpectations", "languagePreferences", "isSynthetic",
         "cachedProfileEmbedding", "embeddingTextHash", "embeddingModelId",
         "createdAt", "updatedAt"
     )
@@ -161,7 +172,7 @@ class UserDataSyncSerializationTest {
         assertEquals(165, prefsMap["heightMinCm"])
         assertEquals(190, prefsMap["heightMaxCm"])
         assertEquals(true, prefsMap["heightDealbreaker"])
-        assertEquals(13, prefsMap.size)
+        assertEquals(16, prefsMap.size)
         assertTrue(createMap["createdAt"] is FieldValue)
         assertTrue(createMap["updatedAt"] is FieldValue)
 

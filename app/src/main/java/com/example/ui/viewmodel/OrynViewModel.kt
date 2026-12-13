@@ -30,6 +30,7 @@ import com.example.domain.game.ChessGameState
 import com.example.domain.game.OrynChessEngine
 import com.example.domain.location.LocationPrivacyEngine
 import com.example.domain.location.LocationUpdateThrottle
+import com.example.domain.matching.RankedDiscoveryItem
 import com.example.domain.matching.ontology.CanonicalResolutionResult
 import com.example.domain.matching.ontology.ConceptCategory
 import com.example.domain.model.ChatMessage
@@ -115,6 +116,7 @@ data class DiscoverFeedBundle(
     val isLiveFirestoreSession: Boolean = false,
     val lastFakePoolSyncError: String? = null,
     val candidates: List<DiscoveryProfile>,
+    val rankedDetailsByUid: Map<String, RankedDiscoveryItem> = emptyMap(),
     val incomingLikesByUid: Map<String, ConnectionLike>,
     val connectedMatchIdByPartner: Map<String, String> = emptyMap()
 )
@@ -198,7 +200,7 @@ class OrynViewModel(
     fun partnerProfileFor(partnerUid: String): DiscoveryProfile? {
         if (partnerUid.isBlank()) return null
         return discoveredProfilesCache[partnerUid]
-            ?: virtualProfilesById[partnerUid]
+            ?: (if (isLocalSession) virtualProfilesById[partnerUid] else null)
             ?: (discoverBundleState.value as? UiState.Success)?.data?.candidates?.firstOrNull { it.userId == partnerUid }
     }
 
@@ -242,7 +244,7 @@ class OrynViewModel(
         }.toUiStateFlow("Unable to load mindful connections")
 
     private val _includeSyntheticPool = MutableStateFlow(
-        !isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)
+        isLocalSession && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
     )
     private val _virtualPerspective = MutableStateFlow(VirtualDiscoverPerspective.ACTIVE_PROFILE)
     private val _worldwideDiscoveryOverride = MutableStateFlow(false)
@@ -261,7 +263,11 @@ class OrynViewModel(
     val discoverHistory: StateFlow<List<String>> = _discoverHistory.asStateFlow()
 
     fun setIncludeSyntheticPool(enabled: Boolean) {
-        _includeSyntheticPool.value = enabled && (!isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE))
+        if (!isLocalSession) {
+            _includeSyntheticPool.value = false
+            return
+        }
+        _includeSyntheticPool.value = enabled && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
     }
 
     fun selectVirtualPerspective(perspective: VirtualDiscoverPerspective) {
@@ -301,10 +307,10 @@ class OrynViewModel(
                 repository.observeDiscoverableProfiles(initialUserId),
                 _viewportSpatialProfiles
             ) { live, spatial ->
-                val remoteIds = live.map { it.userId }.toSet()
-                val syncedPoolCount = seedableAppPoolIds.count { it in remoteIds }
-                val merged = (live + spatial + OrynDemoSeedData.allDemoCandidates()).distinctBy { it.userId }
-                merged to syncedPoolCount
+                val cleanLive = (live + spatial)
+                    .filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
+                    .distinctBy { it.userId }
+                cleanLive to 0
             }
         }
 
@@ -313,21 +319,26 @@ class OrynViewModel(
         _includeSyntheticPool
     ) { profilesPair, includeSyn ->
         val profiles = profilesPair.first
-        val localFallbackSynthetic = if (isLocalSession && includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
-            SyntheticDiscoverBridge.syntheticDiscoverProfiles()
+        if (!isLocalSession) {
+            profiles.filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
+                .distinctBy { it.userId }
         } else {
-            emptyList()
+            val localFallbackSynthetic = if (includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+                SyntheticDiscoverBridge.syntheticDiscoverProfiles()
+            } else {
+                emptyList()
+            }
+            val visibleProfiles = if (includeSyn) {
+                profiles
+            } else {
+                profiles.filterNot { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
+            }
+            (visibleProfiles + localFallbackSynthetic).distinctBy { it.userId }
         }
-        val visibleProfiles = if (includeSyn) {
-            profiles
-        } else {
-            profiles.filterNot { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
-        }
-        (visibleProfiles + localFallbackSynthetic).distinctBy { it.userId }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        OrynDemoSeedData.allDemoCandidates()
+        if (isLocalSession) OrynDemoSeedData.allDemoCandidates() else emptyList()
     )
 
     private val combinedLikesAndMatches: Flow<UiState<Pair<List<ConnectionLike>, List<MatchThread>>>> =
@@ -414,18 +425,24 @@ class OrynViewModel(
                 } else {
                     emptyList()
                 }
-                val visibleFirestoreProfiles = if (includeSyn) {
+                val visibleFirestoreProfiles = if (!isLocalSession) {
+                    profiles.filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
+                } else if (includeSyn) {
                     profiles
                 } else {
                     profiles.filterNot { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
                 }
-                val firestoreSyntheticCount = if (isLocalSession) {
-                    0
-                } else {
-                    remoteSyncedPoolCount
-                }
+                val firestoreSyntheticCount = 0
                 val mergedPool = (visibleFirestoreProfiles + localFallbackSynthetic).distinctBy { it.userId }
-                val ranked = OrynCompatibilityEngine.filterAndRank(account, myProfile, mergedPool, excluded)
+                val rankedDetailed = OrynCompatibilityEngine.filterAndRankDetailed(
+                    account = account,
+                    myProfile = myProfile,
+                    candidates = mergedPool,
+                    excludedUids = excluded,
+                    likedByCandidateUids = incomingPendingMap.keys,
+                    mutualMatchedUids = connectedMap.keys
+                )
+                val ranked = rankedDetailed.map { it.profile }
                 val syntheticMatchCount = ranked.count { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
 
                 UiState.Success(
@@ -433,7 +450,7 @@ class OrynViewModel(
                         account = account,
                         myProfile = myProfile,
                         perspective = perspective,
-                        includeSyntheticPool = includeSyn && (!isLocalSession || SyntheticDiscoverBridge.IS_AVAILABLE),
+                        includeSyntheticPool = isLocalSession && includeSyn && SyntheticDiscoverBridge.IS_AVAILABLE,
                         worldwideDiscoveryOverride = worldwideOverride,
                         totalPoolCount = mergedPool.size,
                         syntheticMatchCount = syntheticMatchCount,
@@ -443,6 +460,7 @@ class OrynViewModel(
                         isLiveFirestoreSession = !isLocalSession,
                         lastFakePoolSyncError = fakePoolSyncError,
                         candidates = ranked,
+                        rankedDetailsByUid = rankedDetailed.associateBy { it.profile.userId },
                         incomingLikesByUid = incomingPendingMap,
                         connectedMatchIdByPartner = connectedMap
                     )
@@ -677,7 +695,6 @@ class OrynViewModel(
                 _bannerMessage.value = detail
             }
             _isInitializingAccount.value = false
-            syncFakePoolToFirestoreInternal(announceIfAlreadySynced = false)
         }
     }
 
@@ -688,6 +705,13 @@ class OrynViewModel(
             DemoPersona.OMAR -> OrynDemoSeedData.omarProfile()
             DemoPersona.CUSTOM -> {
                 val resolvedGender = draft?.gender?.takeIf { it.isNotBlank() } ?: "Woman"
+                val resolvedNationalities = draft?.nationalities?.filter { it.isNotBlank() }?.ifEmpty {
+                    listOf(draft.countryIso3.ifBlank { "GBR" })
+                } ?: listOf("GBR")
+                val resolvedNativeLang = draft?.nativeLanguage?.takeIf { it.isNotBlank() } ?: "English"
+                val resolvedSpokenLangs = draft?.spokenLanguages?.filter { it.isNotBlank() }.orEmpty()
+                val resolvedMarriageIntention = draft?.marriageIntention?.takeIf { it.isNotBlank() }
+                    ?: com.example.domain.catalog.OrynFaithCatalog.marriageIntentionOptions.first()
                 DiscoveryProfile(
                     userId = fallbackUid,
                     displayName = seededName,
@@ -696,14 +720,42 @@ class OrynViewModel(
                     gender = resolvedGender,
                     interestedIn = defaultInterestedInForGender(resolvedGender),
                     maritalStatus = draft?.relationshipStatus?.takeIf { it.isNotBlank() } ?: "Single",
-                    faith = "Muslim",
+                    faith = "Islam",
                     faithBranch = "Sunni",
                     schoolOfThought = "Hanafi",
+                    hijabStatus = if (resolvedGender.equals("Man", ignoreCase = true) || resolvedGender.equals("Male", ignoreCase = true)) {
+                        ""
+                    } else {
+                        draft?.hijabStatus?.takeIf { it.isNotBlank() }
+                            ?: com.example.domain.catalog.OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED
+                    },
+                    hasChildren = draft?.hasChildren ?: false,
+                    childrenCount = if (draft?.hasChildren == true) draft.childrenCount else 0,
+                    willingToMarryWithChildren = draft?.willingToMarryWithChildren?.ifBlank { "Open" } ?: "Open",
+                    primaryNationality = resolvedNationalities.firstOrNull() ?: "GBR",
+                    nationalities = resolvedNationalities,
+                    originGeo = draft?.originGeo?.takeIf { it.hasAny() }
+                        ?: com.example.domain.catalog.GeoAddressTier(
+                            countryIso3 = draft?.countryIso3 ?: "GBR",
+                            countryName = draft?.countryName ?: "United Kingdom"
+                        ),
+                    residenceGeo = draft?.residenceGeo?.takeIf { it.hasAny() }
+                        ?: com.example.domain.catalog.GeoAddressTier(
+                            countryIso3 = draft?.countryIso3 ?: "GBR",
+                            countryName = draft?.countryName ?: "United Kingdom",
+                            city = seededCity,
+                            district = seededCoords.third
+                        ),
+                    nativeLanguage = resolvedNativeLang,
+                    spokenLanguages = resolvedSpokenLangs,
+                    languagePreferences = (listOf(resolvedNativeLang) + resolvedSpokenLangs).distinct(),
+                    marriageIntention = resolvedMarriageIntention,
+                    datingIntentions = resolvedMarriageIntention,
                     cityName = seededCity,
                     neighborhoodName = seededCoords.third,
                     latitude = seededCoords.first,
                     longitude = seededCoords.second,
-                    photoUrl = if (resolvedGender.equals("Man", ignoreCase = true)) {
+                    photoUrl = if (resolvedGender.equals("Man", ignoreCase = true) || resolvedGender.equals("Male", ignoreCase = true)) {
                         "drawable://img_omar_portrait"
                     } else {
                         "drawable://img_maya_portrait"
@@ -2192,7 +2244,8 @@ class OrynViewModel(
                     rawPool = pool,
                     memory = memory,
                     focusHint = cleanText,
-                    maxCandidates = 8
+                    maxCandidates = 8,
+                    isLiveProduction = !isLocalSession
                 )
                 val briefs = AiRecommendationCoordinator.toCandidateBriefs(preCandidates)
 
@@ -2223,7 +2276,8 @@ class OrynViewModel(
                         memory = memory,
                         transientRefinement = if (hasExtractedChanges) turn.extractedUpdate else null,
                         focusHint = turn.recommendationFocus.ifBlank { cleanText },
-                        maxCandidates = 3
+                        maxCandidates = 3,
+                        isLiveProduction = !isLocalSession
                     )
                     if (ranked.isNotEmpty()) {
                         val initialCards = AiRecommendationCoordinator.buildGroundedRecommendations(

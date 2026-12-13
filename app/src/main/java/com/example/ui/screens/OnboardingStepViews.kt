@@ -1582,7 +1582,7 @@ fun OnboardingFaithStepView(
     )
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-        text = "Specify your tradition, branch, and school of thought. Choosing 'Other' requires a brief write-in so partners understand your path.",
+        text = "Specify your religion, branch/denomination, and school of thought in English or Arabic.",
         style = MaterialTheme.typography.bodyMedium,
         color = OrynUmber
     )
@@ -1593,89 +1593,20 @@ fun OnboardingFaithStepView(
     )
     Spacer(modifier = Modifier.height(16.dp))
 
-    Text("1. Faith Tradition / Worldview", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-    Spacer(modifier = Modifier.height(8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OrynFaithCatalog.tier1Traditions.forEach { t ->
-            OrynSelectableChip(
-                label = t,
-                selected = selection.tradition == t,
-                onClick = {
-                    val defaultBranch = OrynFaithCatalog.branchesFor(t).firstOrNull() ?: "Other"
-                    val defaultSchool = OrynFaithCatalog.schoolsFor(defaultBranch).firstOrNull() ?: "Other"
-                    onSelectionChange(
-                        selection.copy(
-                            tradition = t,
-                            branch = defaultBranch,
-                            schoolOfThought = defaultSchool
-                        )
-                    )
-                },
-                modifier = Modifier.testTag("faith_tier1_${t.lowercase()}")
-            )
-        }
-    }
-    if (selection.tradition == "Other") {
-        Spacer(modifier = Modifier.height(10.dp))
-        OrynInputField(
-            label = "Specify Faith / Worldview (Required)",
-            value = selection.customTraditionWriteIn,
-            onValueChange = { onSelectionChange(selection.copy(customTraditionWriteIn = it.take(80))) },
-            placeholder = "e.g. Unitarian Universalist or Interfaith Ethics",
-            testTag = "faith_other_tradition_input"
-        )
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-    Text("2. Branch / Tradition", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-    Spacer(modifier = Modifier.height(8.dp))
-    val branches = remember(selection.tradition) { OrynFaithCatalog.branchesFor(selection.tradition) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        branches.forEach { b ->
-            OrynSelectableChip(
-                label = b,
-                selected = selection.branch == b,
-                onClick = {
-                    val defaultSchool = OrynFaithCatalog.schoolsFor(b).firstOrNull() ?: "Other"
-                    onSelectionChange(selection.copy(branch = b, schoolOfThought = defaultSchool))
-                }
-            )
-        }
-    }
-    if (selection.branch == "Other") {
-        Spacer(modifier = Modifier.height(10.dp))
-        OrynInputField(
-            label = "Specify Branch (Required)",
-            value = selection.customBranchWriteIn,
-            onValueChange = { onSelectionChange(selection.copy(customBranchWriteIn = it.take(80))) },
-            placeholder = "Describe your tradition or branch...",
-            testTag = "faith_other_branch_input"
-        )
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-    Text("3. School of Thought / Practice", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-    Spacer(modifier = Modifier.height(8.dp))
-    val schools = remember(selection.branch) { OrynFaithCatalog.schoolsFor(selection.branch) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        schools.forEach { s ->
-            OrynSelectableChip(
-                label = s,
-                selected = selection.schoolOfThought == s,
-                onClick = { onSelectionChange(selection.copy(schoolOfThought = s)) }
-            )
-        }
-    }
-    if (selection.schoolOfThought == "Other") {
-        Spacer(modifier = Modifier.height(10.dp))
-        OrynInputField(
-            label = "Specify School of Thought (Required)",
-            value = selection.customSchoolWriteIn,
-            onValueChange = { onSelectionChange(selection.copy(customSchoolWriteIn = it.take(80))) },
-            placeholder = "Describe your practice or school of thought...",
-            testTag = "faith_other_school_input"
-        )
-    }
+    com.example.ui.components.BilingualFaithSelectorSection(
+        tradition = selection.tradition,
+        customTraditionWriteIn = selection.customTraditionWriteIn,
+        branch = selection.branch,
+        customBranchWriteIn = selection.customBranchWriteIn,
+        schoolOfThought = selection.schoolOfThought,
+        customSchoolWriteIn = selection.customSchoolWriteIn,
+        onTraditionChange = { onSelectionChange(selection.copy(tradition = it)) },
+        onCustomTraditionWriteInChange = { onSelectionChange(selection.copy(customTraditionWriteIn = it.take(80))) },
+        onBranchChange = { onSelectionChange(selection.copy(branch = it)) },
+        onCustomBranchWriteInChange = { onSelectionChange(selection.copy(customBranchWriteIn = it.take(80))) },
+        onSchoolChange = { onSelectionChange(selection.copy(schoolOfThought = it)) },
+        onCustomSchoolWriteInChange = { onSelectionChange(selection.copy(customSchoolWriteIn = it.take(80))) }
+    )
 
     Spacer(modifier = Modifier.height(16.dp))
     Text("Practice Cadence", style = MaterialTheme.typography.titleSmall, color = OrynInk)
@@ -1732,12 +1663,32 @@ fun OnboardingAboutStepView(
     onAgeChange: (String) -> Unit,
     gender: String,
     onGenderChange: (String) -> Unit,
+    hijabStatus: String = OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED,
+    onHijabStatusChange: (String) -> Unit = {},
     lifeChapter: String,
     onLifeChapterChange: (String) -> Unit,
+    marriageIntention: String = OrynFaithCatalog.marriageIntentionOptions.first(),
+    onMarriageIntentionChange: (String) -> Unit = {},
+    nativeLanguage: String = "English",
+    onNativeLanguageChange: (String) -> Unit = {},
+    spokenLanguages: List<String> = emptyList(),
+    onSpokenLanguagesChange: (List<String>) -> Unit = {},
+    hasChildren: Boolean = false,
+    onHasChildrenChange: (Boolean) -> Unit = {},
+    childrenCount: Int = 0,
+    onChildrenCountChange: (Int) -> Unit = {},
+    willingToMarryWithChildren: String = "Open",
+    onWillingToMarryWithChildrenChange: (String) -> Unit = {},
     heightCm: Int,
     onHeightChange: (Int) -> Unit,
     fitnessRhythm: String,
     onFitnessChange: (String) -> Unit,
+    nationalities: List<String> = emptyList(),
+    onNationalitiesChange: (List<String>) -> Unit = {},
+    originGeo: com.example.domain.catalog.GeoAddressTier = com.example.domain.catalog.GeoAddressTier(),
+    onOriginGeoChange: (com.example.domain.catalog.GeoAddressTier) -> Unit = {},
+    residenceGeo: com.example.domain.catalog.GeoAddressTier = com.example.domain.catalog.GeoAddressTier(),
+    onResidenceGeoChange: (com.example.domain.catalog.GeoAddressTier) -> Unit = {},
     primaryNationalityIso: String,
     onPrimaryNationalityChange: (String) -> Unit,
     heritage: String,
@@ -1762,14 +1713,10 @@ fun OnboardingAboutStepView(
     onToggleTag: (String) -> Unit
 ) {
     var showHeightModal by remember { mutableStateOf(false) }
-    var showNationalityModal by remember { mutableStateOf(false) }
 
     val feetInches = remember(heightCm) {
         val totalInches = (heightCm / 2.54).roundToInt()
         "${totalInches / 12}'${totalInches % 12}\""
-    }
-    val countryObj = remember(primaryNationalityIso) {
-        OrynCountriesCatalog.findByIsoOrName(primaryNationalityIso) ?: OrynCountriesCatalog.allCountries.first()
     }
 
     Text(
@@ -1779,7 +1726,7 @@ fun OnboardingAboutStepView(
     )
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-        text = "Vitals, heritage, craft, and the reflections that invite genuine conversation.",
+        text = "Marriage profile essentials: gender, origin, residence, nationality, languages, family, and character.",
         style = MaterialTheme.typography.bodyMedium,
         color = OrynUmber
     )
@@ -1819,22 +1766,72 @@ fun OnboardingAboutStepView(
     }
 
     Spacer(modifier = Modifier.height(14.dp))
-    Text("Identity", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+    Text("Gender", style = MaterialTheme.typography.titleSmall, color = OrynInk)
     Spacer(modifier = Modifier.height(8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Woman", "Man").forEach { g ->
-            OrynSelectableChip(label = g, selected = gender == g, onClick = { onGenderChange(g) })
+            OrynSelectableChip(
+                label = com.example.domain.model.displayGenderLabel(g),
+                selected = gender == g,
+                onClick = { onGenderChange(g) },
+                modifier = Modifier.testTag("onboarding_gender_${g.lowercase()}")
+            )
         }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
-    Text("Life Chapter", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-    Spacer(modifier = Modifier.height(8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Single", "Previously Partnered", "Widowed").forEach { c ->
-            OrynSelectableChip(label = c, selected = lifeChapter == c, onClick = { onLifeChapterChange(c) })
-        }
+    if (gender.equals("Woman", ignoreCase = true) || gender.equals("Female", ignoreCase = true)) {
+        Spacer(modifier = Modifier.height(12.dp))
+        com.example.ui.components.FemaleHijabStatusSelector(
+            selectedHijabStatus = hijabStatus,
+            onHijabStatusChange = onHijabStatusChange
+        )
     }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.FamilyAndLanguageSection(
+        maritalStatus = lifeChapter,
+        onMaritalStatusChange = onLifeChapterChange,
+        marriageIntention = marriageIntention,
+        onMarriageIntentionChange = onMarriageIntentionChange,
+        nativeLanguage = nativeLanguage,
+        onNativeLanguageChange = onNativeLanguageChange,
+        spokenLanguages = spokenLanguages,
+        onSpokenLanguagesChange = onSpokenLanguagesChange,
+        hasChildren = hasChildren,
+        onHasChildrenChange = onHasChildrenChange,
+        childrenCount = childrenCount,
+        onChildrenCountChange = onChildrenCountChange,
+        willingToMarryWithChildren = willingToMarryWithChildren,
+        onWillingToMarryWithChildrenChange = onWillingToMarryWithChildrenChange
+    )
+
+    Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.MultiNationalitySelector(
+        title = "Current Nationality / Nationalities",
+        subtitle = "Stored independently from your country of origin and current residence.",
+        selectedNationalities = nationalities.ifEmpty { listOfNotNull(primaryNationalityIso.takeIf { it.isNotBlank() }) },
+        onNationalitiesChange = { list ->
+            onNationalitiesChange(list)
+            list.firstOrNull()?.let(onPrimaryNationalityChange)
+        },
+        testTagPrefix = "onboarding_nat"
+    )
+
+    Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.AdaptiveGeoHierarchySelector(
+        title = "Country & Location of Origin (5-Tier)",
+        value = originGeo,
+        onValueChange = onOriginGeoChange,
+        testTagPrefix = "onboarding_origin_geo"
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+    com.example.ui.components.AdaptiveGeoHierarchySelector(
+        title = "Current Residence Hierarchy (5-Tier)",
+        value = residenceGeo,
+        onValueChange = onResidenceGeoChange,
+        testTagPrefix = "onboarding_residence_geo"
+    )
 
     Spacer(modifier = Modifier.height(14.dp))
     Text("Fitness & Movement", style = MaterialTheme.typography.titleSmall, color = OrynInk)
@@ -1845,28 +1842,19 @@ fun OnboardingAboutStepView(
         }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
-    Text("Nationality & Cultural Roots", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-    Spacer(modifier = Modifier.height(8.dp))
-    OrynOutlinedButton(
-        text = "${countryObj.flag} ${countryObj.name} (${countryObj.iso3})",
-        leadingIcon = Icons.Filled.Public,
-        onClick = { showNationalityModal = true },
-        modifier = Modifier.fillMaxWidth()
-    )
     Spacer(modifier = Modifier.height(12.dp))
     OrynInputField(
         label = "Heritage / Cultural Roots",
         value = heritage,
         onValueChange = onHeritageChange,
-        placeholder = "e.g. British South Asian"
+        placeholder = "e.g. Levantine Arab or British South Asian"
     )
     Spacer(modifier = Modifier.height(12.dp))
     OrynInputField(
         label = "Hometown",
         value = hometown,
         onValueChange = onHometownChange,
-        placeholder = "e.g. Oxford, United Kingdom"
+        placeholder = "e.g. Damascus / Cairo / London"
     )
     Spacer(modifier = Modifier.height(12.dp))
     OrynInputField(
@@ -1894,15 +1882,15 @@ fun OnboardingAboutStepView(
         label = "Alma Mater",
         value = almaMater,
         onValueChange = onAlmaMaterChange,
-        placeholder = "e.g. The Bartlett, UCL"
+        placeholder = "e.g. UCL"
     )
 
     Spacer(modifier = Modifier.height(14.dp))
     OrynInputField(
-        label = "Intentional Bio",
+        label = "Marriage Bio",
         value = bio,
         onValueChange = { onBioChange(it.take(450)) },
-        placeholder = "What shapes your days and what kind of dialogue inspires you?",
+        placeholder = "What shapes your faith, family values, and vision for marriage?",
         singleLine = false
     )
 
@@ -1912,8 +1900,8 @@ fun OnboardingAboutStepView(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
             "My non-negotiable on values and intentional life...",
-            "Together, we could...",
-            "On Sunday mornings, you'll find me..."
+            "Our shared home and marriage rhythm will look like...",
+            "On weekend mornings, you'll find me..."
         ).forEach { q ->
             OrynSelectableChip(
                 label = q,
@@ -1927,7 +1915,7 @@ fun OnboardingAboutStepView(
         label = "Your Reflection",
         value = promptAnswer,
         onValueChange = { onPromptAnswerChange(it.take(350)) },
-        placeholder = "Morning stillness, quiet espresso, and intentional companionship...",
+        placeholder = "Sincerity, shared faith, kindness, and family commitment...",
         singleLine = false
     )
 
@@ -1952,15 +1940,6 @@ fun OnboardingAboutStepView(
             initialHeightCm = heightCm,
             onDismiss = { showHeightModal = false },
             onConfirmCm = onHeightChange
-        )
-    }
-
-    if (showNationalityModal) {
-        OrynCountryPickerSheet(
-            title = "Select Primary Nationality",
-            selectedIsoCodes = setOf(primaryNationalityIso),
-            onDismiss = { showNationalityModal = false },
-            onSelectCountry = { onPrimaryNationalityChange(it.iso3) }
         )
     }
 }
@@ -1999,7 +1978,7 @@ fun OnboardingLocationStepView(
     )
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-        text = "Your raw GPS stays strictly private inside a ~2.4km geohash halo. Set milestones or expand to Worldwide Reach.",
+        text = "Your raw GPS stays private inside a ~2.4km geohash halo. Set regional or worldwide marriage discovery scope.",
         style = MaterialTheme.typography.bodyMedium,
         color = OrynUmber
     )
@@ -2053,19 +2032,53 @@ fun OnboardingPartnerPrefsStepView(
     onRequireSameBranchChange: (Boolean) -> Unit = {},
     requireSameSchool: Boolean = false,
     onRequireSameSchoolChange: (Boolean) -> Unit = {},
-    acceptUnknownReligiousDetails: Boolean = true,
-    onAcceptUnknownReligiousDetailsChange: (Boolean) -> Unit = {}
+    acceptUnknownReligiousDetails: Boolean = false,
+    onAcceptUnknownReligiousDetailsChange: (Boolean) -> Unit = {},
+    allowPartialReligiousHierarchyMatch: Boolean = true,
+    onAllowPartialReligiousHierarchyMatchChange: (Boolean) -> Unit = {},
+    preferredHijabStatus: String = OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE,
+    hijabMandatory: Boolean = false,
+    onPreferredHijabChange: (String) -> Unit = {},
+    onHijabMandatoryChange: (Boolean) -> Unit = {},
+    preferredNationalities: List<String> = emptyList(),
+    nationalityMandatory: Boolean = false,
+    onPreferredNationalitiesChange: (List<String>) -> Unit = {},
+    onNationalityMandatoryChange: (Boolean) -> Unit = {},
+    preferredResidenceLocations: List<com.example.domain.catalog.GeoAddressTier> = emptyList(),
+    residenceLocationMandatory: Boolean = false,
+    onPreferredResidenceLocationsChange: (List<com.example.domain.catalog.GeoAddressTier>) -> Unit = {},
+    onResidenceLocationMandatoryChange: (Boolean) -> Unit = {},
+    preferredOriginLocations: List<com.example.domain.catalog.GeoAddressTier> = emptyList(),
+    originLocationMandatory: Boolean = false,
+    onPreferredOriginLocationsChange: (List<com.example.domain.catalog.GeoAddressTier>) -> Unit = {},
+    onOriginLocationMandatoryChange: (Boolean) -> Unit = {},
+    preferredCompoundGeoQueries: List<com.example.domain.catalog.CompoundGeoNationalityRule> = emptyList(),
+    compoundGeoMandatory: Boolean = false,
+    onPreferredCompoundGeoQueriesChange: (List<com.example.domain.catalog.CompoundGeoNationalityRule>) -> Unit = {},
+    onCompoundGeoMandatoryChange: (Boolean) -> Unit = {},
+    preferredMaritalStatuses: List<String> = emptyList(),
+    maritalStatusMandatory: Boolean = false,
+    onPreferredMaritalStatusesChange: (List<String>) -> Unit = {},
+    onMaritalStatusMandatoryChange: (Boolean) -> Unit = {},
+    acceptedLanguages: List<String> = emptyList(),
+    languageMandatory: Boolean = false,
+    onAcceptedLanguagesChange: (List<String>) -> Unit = {},
+    onLanguageMandatoryChange: (Boolean) -> Unit = {},
+    marriageIntentionMandatory: Boolean = false,
+    onMarriageIntentionMandatoryChange: (Boolean) -> Unit = {},
+    childrenMandatory: Boolean = false,
+    onChildrenMandatoryChange: (Boolean) -> Unit = {}
 ) {
     var showDatingPrefsModal by remember { mutableStateOf(false) }
 
     Text(
-        text = "Who are you hoping to meet?",
+        text = "Marriage Partner Preferences",
         style = MaterialTheme.typography.headlineLarge,
         color = OrynInk
     )
     Spacer(modifier = Modifier.height(6.dp))
     Text(
-        text = "Refine who appears in your curated daily sanctuary feed. Oryn suggests compatible introductions — never forced volume.",
+        text = "Configure your mandatory boundaries and weighted preferences. Missing or conflicting required attributes strictly exclude incompatible candidates with zero relaxation.",
         style = MaterialTheme.typography.bodyMedium,
         color = OrynUmber
     )
@@ -2091,16 +2104,24 @@ fun OnboardingPartnerPrefsStepView(
     }
 
     Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.PartnerHijabPreferenceSelector(
+        preferredHijabStatus = preferredHijabStatus,
+        hijabMandatory = hijabMandatory,
+        onPreferredChange = onPreferredHijabChange,
+        onMandatoryChange = onHijabMandatoryChange
+    )
+
+    Spacer(modifier = Modifier.height(14.dp))
     OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Open to All Worldviews", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Discover shared character across traditions", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+                    Text("Open to All Religions", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                    Text("Evaluate faith compatibility via scoring instead of exclusion", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
                 }
                 Switch(
                     checked = openToAllTraditions,
@@ -2110,104 +2131,191 @@ fun OnboardingPartnerPrefsStepView(
             }
 
             if (!openToAllTraditions) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Accepted Traditions", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-                Spacer(modifier = Modifier.height(8.dp))
+                Text("Accepted Religions", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OrynFaithCatalog.tier1Traditions.filter { it != "Other" }.forEach { t ->
-                        OrynSelectableChip(
-                            label = t,
-                            selected = t in acceptedTraditions,
-                            onClick = { onToggleTradition(t) }
-                        )
-                    }
+                    OrynFaithCatalog.primaryUiTraditions
+                        .filter { it != "Prefer not to disclose" }
+                        .forEach { t ->
+                            OrynSelectableChip(
+                                label = OrynFaithCatalog.bilingualLabelFor(t),
+                                selected = t in acceptedTraditions,
+                                onClick = { onToggleTradition(t) }
+                            )
+                        }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Require Same Faith", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Hard filter for identical canonical tradition", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
-                }
-                Switch(
-                    checked = requireSameReligion,
-                    onCheckedChange = onRequireSameReligionChange,
-                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+            StrictPreferenceSwitchRow(
+                title = "Require Same Religion",
+                subtitle = "Exclude unknown or differing traditions",
+                checked = requireSameReligion,
+                onCheckedChange = onRequireSameReligionChange
+            )
+            StrictPreferenceSwitchRow(
+                title = "Require Same Branch / Denomination",
+                subtitle = "Match only within your canonical branch",
+                checked = requireSameBranch,
+                onCheckedChange = onRequireSameBranchChange
+            )
+            StrictPreferenceSwitchRow(
+                title = "Require Same School of Thought",
+                subtitle = "Strict alignment on school / sub-tradition",
+                checked = requireSameSchool,
+                onCheckedChange = onRequireSameSchoolChange
+            )
+            StrictPreferenceSwitchRow(
+                title = "Allow Partial Hierarchy Match",
+                subtitle = "Match all branches/schools within your accepted religion",
+                checked = allowPartialReligiousHierarchyMatch,
+                onCheckedChange = onAllowPartialReligiousHierarchyMatchChange
+            )
+            StrictPreferenceSwitchRow(
+                title = "Include Undisclosed Faith Details",
+                subtitle = "Keep profiles with undisclosed branch or school",
+                checked = acceptUnknownReligiousDetails,
+                onCheckedChange = onAcceptUnknownReligiousDetailsChange
+            )
+            StrictPreferenceSwitchRow(
+                title = "Verified Members Only",
+                subtitle = "Require ID or phone verification",
+                checked = verifiedOnly,
+                onCheckedChange = onVerifiedOnlyChange
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.example.ui.components.MultiNationalitySelector(
+                title = "Preferred Partner Nationalities",
+                subtitle = "Filter or score candidates by one or more nationalities.",
+                selectedNationalities = preferredNationalities,
+                onNationalitiesChange = onPreferredNationalitiesChange,
+                testTagPrefix = "pref_nat"
+            )
+            if (preferredNationalities.isNotEmpty()) {
+                StrictPreferenceSwitchRow(
+                    title = "Mandatory Nationality Filter",
+                    subtitle = "Exclude missing or non-matching nationalities",
+                    checked = nationalityMandatory,
+                    onCheckedChange = onNationalityMandatoryChange
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Require Same Branch", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Match only within your denomination / branch", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
-                }
-                Switch(
-                    checked = requireSameBranch,
-                    onCheckedChange = onRequireSameBranchChange,
-                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+            val primaryRes = preferredResidenceLocations.firstOrNull() ?: com.example.domain.catalog.GeoAddressTier()
+            com.example.ui.components.AdaptiveGeoHierarchySelector(
+                title = "Preferred Current Residence (5-Tier)",
+                value = primaryRes,
+                onValueChange = { updated ->
+                    val rest = preferredResidenceLocations.drop(1)
+                    onPreferredResidenceLocationsChange(if (updated.hasAny()) listOf(updated) + rest else rest)
+                },
+                allowClearAll = true,
+                testTagPrefix = "pref_res_geo"
+            )
+            if (preferredResidenceLocations.any { it.hasAny() }) {
+                StrictPreferenceSwitchRow(
+                    title = "Mandatory Residence Location Filter",
+                    subtitle = "Exclude missing or non-matching residence tiers",
+                    checked = residenceLocationMandatory,
+                    onCheckedChange = onResidenceLocationMandatoryChange
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Require Same School", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Strict alignment on school of thought", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+            val primaryOrigin = preferredOriginLocations.firstOrNull() ?: com.example.domain.catalog.GeoAddressTier()
+            com.example.ui.components.AdaptiveGeoHierarchySelector(
+                title = "Preferred Country / Region of Origin (5-Tier)",
+                value = primaryOrigin,
+                onValueChange = { updated ->
+                    val rest = preferredOriginLocations.drop(1)
+                    onPreferredOriginLocationsChange(if (updated.hasAny()) listOf(updated) + rest else rest)
+                },
+                allowClearAll = true,
+                testTagPrefix = "pref_orig_geo"
+            )
+            if (preferredOriginLocations.any { it.hasAny() }) {
+                StrictPreferenceSwitchRow(
+                    title = "Mandatory Origin Location Filter",
+                    subtitle = "Exclude missing or non-matching origin tiers",
+                    checked = originLocationMandatory,
+                    onCheckedChange = onOriginLocationMandatoryChange
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    com.example.ui.components.CompoundGeoNationalityBuilder(
+        rules = preferredCompoundGeoQueries,
+        mandatory = compoundGeoMandatory,
+        onRulesChange = onPreferredCompoundGeoQueriesChange,
+        onMandatoryChange = onCompoundGeoMandatoryChange
+    )
+
+    Spacer(modifier = Modifier.height(14.dp))
+    OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Preferred Marital Status", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrynFaithCatalog.maritalStatusOptions.forEach { status ->
+                    val selected = status in preferredMaritalStatuses
+                    OrynSelectableChip(
+                        label = status,
+                        selected = selected,
+                        onClick = {
+                            onPreferredMaritalStatusesChange(
+                                if (selected) preferredMaritalStatuses - status else preferredMaritalStatuses + status
+                            )
+                        }
+                    )
                 }
-                Switch(
-                    checked = requireSameSchool,
-                    onCheckedChange = onRequireSameSchoolChange,
-                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+            }
+            if (preferredMaritalStatuses.isNotEmpty()) {
+                StrictPreferenceSwitchRow(
+                    title = "Mandatory Marital Status Filter",
+                    subtitle = "Exclude missing or differing marital status",
+                    checked = maritalStatusMandatory,
+                    onCheckedChange = onMaritalStatusMandatoryChange
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Include Unspecified Faith Details", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Keep profiles with 'Not specified' or 'No particular school'", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+            Text("Preferred Spoken Languages", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrynFaithCatalog.supportedLanguages.take(10).forEach { lang ->
+                    val selected = lang in acceptedLanguages
+                    OrynSelectableChip(
+                        label = lang,
+                        selected = selected,
+                        onClick = {
+                            onAcceptedLanguagesChange(
+                                if (selected) acceptedLanguages - lang else acceptedLanguages + lang
+                            )
+                        }
+                    )
                 }
-                Switch(
-                    checked = acceptUnknownReligiousDetails,
-                    onCheckedChange = onAcceptUnknownReligiousDetailsChange,
-                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+            }
+            if (acceptedLanguages.isNotEmpty()) {
+                StrictPreferenceSwitchRow(
+                    title = "Mandatory Language Filter",
+                    subtitle = "Require at least one shared accepted language",
+                    checked = languageMandatory,
+                    onCheckedChange = onLanguageMandatoryChange
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Verified Members Only", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Only show members with ID or Phone verification", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
-                }
-                Switch(
-                    checked = verifiedOnly,
-                    onCheckedChange = onVerifiedOnlyChange,
-                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
-                )
-            }
+            StrictPreferenceSwitchRow(
+                title = "Mandatory Marriage Intention",
+                subtitle = "Strictly require disclosed marriage timeline match",
+                checked = marriageIntentionMandatory,
+                onCheckedChange = onMarriageIntentionMandatoryChange
+            )
+            StrictPreferenceSwitchRow(
+                title = "Mandatory Children Compatibility",
+                subtitle = "Strictly exclude conflicting or unknown children readiness",
+                checked = childrenMandatory,
+                onCheckedChange = onChildrenMandatoryChange
+            )
         }
     }
 
@@ -2223,6 +2331,30 @@ fun OnboardingPartnerPrefsStepView(
             initialPreferences = datingPreferences,
             onDismiss = { showDatingPrefsModal = false },
             onSavePreferences = onDatingPreferencesChange
+        )
+    }
+}
+
+@Composable
+private fun StrictPreferenceSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = OrynInk)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OrynUmber)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
         )
     }
 }

@@ -54,6 +54,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PhoneNumberFormatter
 import com.example.data.findActivity
 import com.example.domain.catalog.FaithTierSelection
+import com.example.domain.catalog.GeoAddressTier
+import com.example.domain.catalog.OrynCountriesCatalog
+import com.example.domain.catalog.OrynFaithCatalog
+import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.model.DatingPreferences
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.PhotoStorySlot
@@ -113,10 +117,16 @@ fun OnboardingFlowScreen(
 
     // Step 5: 3-Tier Faith & Worldview
     var faithSelection by remember(hydrationKey) {
+        val initialTradition = when {
+            existingProfile.faith.equals("Muslim", ignoreCase = true) -> "Islam"
+            existingProfile.faith.equals("Christian", ignoreCase = true) -> "Christianity"
+            existingProfile.faith.isBlank() -> "Islam"
+            else -> existingProfile.faith
+        }
         mutableStateOf(
             FaithTierSelection(
-                tradition = existingProfile.faith.ifBlank { "Muslim" },
-                branch = existingProfile.faithBranch.ifBlank { "Sunni" },
+                tradition = initialTradition,
+                branch = existingProfile.faithBranch.ifBlank { OrynFaithCatalog.branchesFor(initialTradition).firstOrNull().orEmpty() },
                 schoolOfThought = existingProfile.schoolOfThought.ifBlank { "Hanafi" },
                 practiceCadence = existingProfile.practiceLevel.ifBlank { "Practicing Regularly" },
                 dietaryLiving = existingProfile.dietaryLiving.ifBlank { "Halal / Conscious Dining" },
@@ -124,7 +134,7 @@ fun OnboardingFlowScreen(
                 customTraditionWriteIn = existingProfile.customFaithWriteIn,
                 beliefs = existingProfile.beliefs,
                 religiousPractices = existingProfile.religiousPractices,
-                marriageIntention = existingProfile.marriageIntention,
+                marriageIntention = existingProfile.marriageIntention.ifBlank { OrynFaithCatalog.marriageIntentionOptions.first() },
                 familyExpectations = existingProfile.familyExpectations
             )
         )
@@ -134,7 +144,7 @@ fun OnboardingFlowScreen(
     var displayName by remember(hydrationKey) {
         mutableStateOf(
             existingProfile.displayName.ifBlank {
-                if (existingProfile.gender.equals("Man", ignoreCase = true)) "Omar" else "Maya"
+                if (existingProfile.gender.equals("Man", ignoreCase = true) || existingProfile.gender.equals("Male", ignoreCase = true)) "Omar" else "Maya"
             }
         )
     }
@@ -143,22 +153,85 @@ fun OnboardingFlowScreen(
         val raw = existingProfile.gender.trim()
         mutableStateOf(
             when {
-                raw.equals("Man", ignoreCase = true) -> "Man"
+                raw.equals("Man", ignoreCase = true) || raw.equals("Male", ignoreCase = true) -> "Man"
                 else -> "Woman"
             }
         )
     }
+    var hijabStatus by remember(hydrationKey) {
+        val initialHijab = when {
+            existingProfile.hijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_HIJAB, ignoreCase = true) -> OrynFaithCatalog.HIJAB_STATUS_HIJAB
+            existingProfile.hijabStatus.equals(OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB, ignoreCase = true) -> OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB
+            else -> OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED
+        }
+        mutableStateOf(initialHijab)
+    }
     var lifeChapter by remember(hydrationKey) {
         val normalized = when {
-            existingProfile.maritalStatus.contains("Previously", ignoreCase = true) -> "Previously Partnered"
+            existingProfile.maritalStatus.equals("Divorced", ignoreCase = true) ||
+                existingProfile.maritalStatus.contains("Previously", ignoreCase = true) -> "Divorced"
             existingProfile.maritalStatus.equals("Widowed", ignoreCase = true) -> "Widowed"
             else -> "Single"
         }
         mutableStateOf(normalized)
     }
+    var marriageIntention by remember(hydrationKey) {
+        mutableStateOf(
+            existingProfile.marriageIntention.ifBlank {
+                existingProfile.datingIntentions.ifBlank { OrynFaithCatalog.marriageIntentionOptions.first() }
+            }
+        )
+    }
+    var nativeLanguage by remember(hydrationKey) {
+        mutableStateOf(existingProfile.nativeLanguage.ifBlank { existingProfile.languagePreferences.firstOrNull() ?: "English" })
+    }
+    var spokenLanguages by remember(hydrationKey) {
+        mutableStateOf(existingProfile.spokenLanguages.ifEmpty { existingProfile.languagePreferences })
+    }
+    var hasChildren by remember(hydrationKey) {
+        mutableStateOf(existingProfile.hasChildren == true || existingProfile.childrenCount > 0)
+    }
+    var childrenCount by remember(hydrationKey) {
+        mutableIntStateOf(existingProfile.childrenCount.coerceIn(0, 15))
+    }
+    var willingToMarryWithChildren by remember(hydrationKey) {
+        mutableStateOf(existingProfile.willingToMarryWithChildren.ifBlank { "Open" })
+    }
     var heightCm by remember(hydrationKey) { mutableIntStateOf(existingProfile.heightCm.coerceIn(140, 215)) }
     var fitnessRhythm by remember(hydrationKey) { mutableStateOf(existingProfile.fitnessRhythm.ifBlank { "Active & Grounded" }) }
     var primaryNationalityIso by remember(hydrationKey) { mutableStateOf(existingProfile.primaryNationality.ifBlank { "GBR" }) }
+    var nationalities by remember(hydrationKey) {
+        mutableStateOf(
+            existingProfile.resolvedNationalities().ifEmpty {
+                listOf(existingProfile.primaryNationality.ifBlank { "GBR" })
+            }
+        )
+    }
+    var originGeo by remember(hydrationKey) {
+        mutableStateOf(
+            existingProfile.resolvedOriginGeo().let { orig ->
+                if (orig.countryIso3.isNotBlank() && orig.region.isBlank()) {
+                    val country = OrynCountriesCatalog.findByIsoOrName(orig.countryIso3)
+                    orig.copy(region = country?.region.orEmpty(), countryName = country?.name.orEmpty())
+                } else orig
+            }
+        )
+    }
+    var residenceGeo by remember(hydrationKey) {
+        mutableStateOf(
+            existingProfile.resolvedResidenceGeo().let { res ->
+                if (res.countryIso3.isBlank()) {
+                    val country = OrynCountriesCatalog.findByIsoOrName(existingAccount.countryIso3)
+                    res.copy(
+                        region = country?.region.orEmpty(),
+                        countryIso3 = existingAccount.countryIso3,
+                        countryName = country?.name ?: existingAccount.countryName,
+                        city = res.city.ifBlank { existingAccount.cityName }
+                    )
+                } else res
+            }
+        )
+    }
     var heritage by remember(hydrationKey) { mutableStateOf(existingProfile.heritage.ifBlank { "British South Asian" }) }
     var hometown by remember(hydrationKey) { mutableStateOf(existingProfile.hometown.ifBlank { "London, United Kingdom" }) }
     var occupation by remember(hydrationKey) { mutableStateOf(existingProfile.occupation.ifBlank { "Architectural Designer" }) }
@@ -166,13 +239,13 @@ fun OnboardingFlowScreen(
     var education by remember(hydrationKey) { mutableStateOf(existingProfile.education.ifBlank { "Master's Degree" }) }
     var almaMater by remember(hydrationKey) { mutableStateOf(existingProfile.almaMater.ifBlank { "UCL" }) }
     var bio by remember(hydrationKey) {
-        mutableStateOf(existingProfile.bio.ifBlank { "Designing calm urban spaces, unhurried Sunday espresso rituals, and meaningful life beginnings." })
+        mutableStateOf(existingProfile.bio.ifBlank { "Seeking a warm, faith-centered marriage built on mutual respect, kindness, and shared family values." })
     }
     var promptQuestion by remember(hydrationKey) {
         mutableStateOf(existingProfile.promptQuestion.ifBlank { "My non-negotiable on values and intentional life..." })
     }
     var promptAnswer by remember(hydrationKey) {
-        mutableStateOf(existingProfile.promptAnswer.ifBlank { "Sincerity under pressure, curiosity, and unhurried presence." })
+        mutableStateOf(existingProfile.promptAnswer.ifBlank { "Sincerity under pressure, shared faith, and unhurried presence." })
     }
     var selectedTags by remember(hydrationKey) {
         mutableStateOf(existingProfile.lifestyleTags.ifEmpty { listOf("Quiet Mornings", "Architecture", "Tea Rituals") })
@@ -190,6 +263,7 @@ fun OnboardingFlowScreen(
     var selectedCountries by remember(hydrationKey) { mutableStateOf(existingAccount.targetCountries) }
     var selectedSubregions by remember(hydrationKey) { mutableStateOf(existingAccount.targetSubregions) }
 
+    // Step 8: Marriage Partner Preferences
     var minPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.minAge.toFloat()) }
     var maxPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
     var openToAllTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.openToAllTraditions) }
@@ -198,8 +272,25 @@ fun OnboardingFlowScreen(
     var requireSameBranch by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameBranch) }
     var requireSameSchool by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameSchool) }
     var acceptUnknownReligiousDetails by remember(hydrationKey) { mutableStateOf(existingAccount.acceptUnknownReligiousDetails) }
+    var allowPartialReligiousHierarchyMatch by remember(hydrationKey) { mutableStateOf(existingAccount.allowPartialReligiousHierarchyMatch) }
     var verifiedOnly by remember(hydrationKey) { mutableStateOf(existingAccount.verifiedMembersOnly) }
     var datingPreferences by remember(hydrationKey) { mutableStateOf(existingAccount.datingPreferences) }
+    var preferredHijabStatus by remember(hydrationKey) { mutableStateOf(existingAccount.preferredHijabStatus) }
+    var hijabMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.hijabMandatory) }
+    var preferredNationalities by remember(hydrationKey) { mutableStateOf(existingAccount.preferredNationalities) }
+    var nationalityMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.nationalityMandatory) }
+    var preferredResidenceLocations by remember(hydrationKey) { mutableStateOf(existingAccount.preferredResidenceLocations) }
+    var residenceLocationMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.residenceLocationMandatory) }
+    var preferredOriginLocations by remember(hydrationKey) { mutableStateOf(existingAccount.preferredOriginLocations) }
+    var originLocationMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.originLocationMandatory) }
+    var preferredCompoundGeoQueries by remember(hydrationKey) { mutableStateOf(existingAccount.preferredCompoundGeoQueries) }
+    var compoundGeoMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.compoundGeoMandatory) }
+    var preferredMaritalStatuses by remember(hydrationKey) { mutableStateOf(existingAccount.preferredMaritalStatuses) }
+    var maritalStatusMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.maritalStatusMandatory) }
+    var acceptedLanguages by remember(hydrationKey) { mutableStateOf(existingAccount.acceptedLanguages) }
+    var languageMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.languageMandatory) }
+    var marriageIntentionMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.marriageIntentionMandatory) }
+    var childrenMandatory by remember(hydrationKey) { mutableStateOf(existingAccount.childrenMandatory) }
 
     val defaultPortraitUrl = remember(gender) {
         if (gender.equals("Man", ignoreCase = true)) {
@@ -240,12 +331,27 @@ fun OnboardingFlowScreen(
         val nonEmptyPhotos = photoSlots.filter { it.url.isNotBlank() }
         val heroPhoto = nonEmptyPhotos.firstOrNull()?.url ?: defaultPortraitUrl
 
+        val resolvedTradition = faithSelection.resolvedTradition()
+        val resolvedBranch = faithSelection.resolvedBranch()
+        val resolvedSchool = faithSelection.resolvedSchool()
+        val ontologyHierarchy = ReligiousOntologyRegistry.defaultRegistry.resolveWorldviewHierarchy(
+            resolvedTradition,
+            resolvedBranch,
+            resolvedSchool
+        )
+        val resolvedNats = nationalities.ifEmpty { listOfNotNull(primaryNationalityIso.takeIf { it.isNotBlank() }) }
+        val resolvedResidence = if (residenceGeo.city.isBlank()) residenceGeo.copy(city = cityName) else residenceGeo
+        val resolvedAllLanguages = (listOf(nativeLanguage) + spokenLanguages).filter { it.isNotBlank() }.distinct()
+        val effectiveMarriageIntention = marriageIntention.ifBlank { faithSelection.marriageIntention }
+
         val updatedAccount = existingAccount.copy(
             phoneNumber = normalizedDraftPhone.ifBlank { existingAccount.phoneNumber },
             phoneVerified = otpState.verified || existingAccount.phoneVerified,
             phoneChannel = otpState.channel,
             idVerified = idTelemetry.status == "verified" || idTelemetry.selfieCaptured || existingAccount.idVerified,
             verifiedDocType = idTelemetry.documentType.name.lowercase(),
+            countryIso3 = resolvedResidence.countryIso3.ifBlank { existingAccount.countryIso3 },
+            countryName = resolvedResidence.countryName.ifBlank { existingAccount.countryName },
             minAge = minPrefAge.roundToLong(),
             maxAge = maxPrefAge.roundToLong(),
             maxDistanceKm = maxDistanceKm,
@@ -260,6 +366,23 @@ fun OnboardingFlowScreen(
             requireSameBranch = requireSameBranch,
             requireSameSchool = requireSameSchool,
             acceptUnknownReligiousDetails = acceptUnknownReligiousDetails,
+            allowPartialReligiousHierarchyMatch = allowPartialReligiousHierarchyMatch,
+            preferredHijabStatus = preferredHijabStatus,
+            hijabMandatory = hijabMandatory,
+            preferredNationalities = preferredNationalities,
+            nationalityMandatory = nationalityMandatory,
+            preferredResidenceLocations = preferredResidenceLocations.filter { it.hasAny() },
+            residenceLocationMandatory = residenceLocationMandatory,
+            preferredOriginLocations = preferredOriginLocations.filter { it.hasAny() },
+            originLocationMandatory = originLocationMandatory,
+            preferredCompoundGeoQueries = preferredCompoundGeoQueries,
+            compoundGeoMandatory = compoundGeoMandatory,
+            preferredMaritalStatuses = preferredMaritalStatuses,
+            maritalStatusMandatory = maritalStatusMandatory,
+            acceptedLanguages = acceptedLanguages,
+            languageMandatory = languageMandatory,
+            marriageIntentionMandatory = marriageIntentionMandatory,
+            childrenMandatory = childrenMandatory,
             verifiedMembersOnly = verifiedOnly,
             latitude = latitude,
             longitude = longitude,
@@ -275,29 +398,45 @@ fun OnboardingFlowScreen(
             gender = gender,
             interestedIn = defaultInterestedInForGender(gender),
             maritalStatus = lifeChapter,
+            hijabStatus = if (gender.equals("Woman", ignoreCase = true)) hijabStatus else "",
             bio = bio.trim(),
-            faith = faithSelection.resolvedTradition(),
-            faithBranch = faithSelection.resolvedBranch(),
-            schoolOfThought = faithSelection.resolvedSchool(),
+            faith = resolvedTradition,
+            faithBranch = resolvedBranch,
+            schoolOfThought = resolvedSchool,
             practiceLevel = faithSelection.practiceCadence,
             dietaryLiving = faithSelection.dietaryLiving,
             reflectionHabit = faithSelection.reflectionHabit,
             customFaithWriteIn = faithSelection.customTraditionWriteIn,
+            religionId = ontologyHierarchy.first.resolvedConceptId.orEmpty(),
+            branchId = ontologyHierarchy.second.resolvedConceptId.orEmpty(),
+            schoolId = ontologyHierarchy.third.resolvedConceptId.orEmpty(),
             beliefs = faithSelection.beliefs,
             religiousPractices = faithSelection.religiousPractices,
-            marriageIntention = faithSelection.marriageIntention,
+            marriageIntention = effectiveMarriageIntention,
+            datingIntentions = effectiveMarriageIntention,
             familyExpectations = faithSelection.familyExpectations,
+            hasChildren = hasChildren,
+            childrenCount = if (hasChildren) childrenCount.coerceAtLeast(1) else 0,
+            childrenStatus = if (hasChildren) "Yes" else "No",
+            willingToMarryWithChildren = willingToMarryWithChildren,
+            nativeLanguage = nativeLanguage,
+            spokenLanguages = spokenLanguages,
+            languagePreferences = resolvedAllLanguages.ifEmpty { listOf("English") },
             heightCm = heightCm,
             fitnessRhythm = fitnessRhythm,
             heritage = heritage.trim(),
-            primaryNationality = primaryNationalityIso,
+            primaryNationality = resolvedNats.firstOrNull() ?: primaryNationalityIso,
+            dualNationality = resolvedNats.getOrNull(1).orEmpty(),
+            nationalities = resolvedNats,
+            originGeo = originGeo,
+            residenceGeo = resolvedResidence,
             hometown = hometown.trim(),
             occupation = occupation.trim(),
             companyOrStudio = companyOrStudio.trim(),
             education = education.trim(),
             almaMater = almaMater.trim(),
-            cityName = cityName,
-            neighborhoodName = neighborhoodName,
+            cityName = resolvedResidence.city.ifBlank { cityName },
+            neighborhoodName = resolvedResidence.district.ifBlank { neighborhoodName },
             latitude = latitude,
             longitude = longitude,
             lifestyleTags = selectedTags,
@@ -308,7 +447,8 @@ fun OnboardingFlowScreen(
             phoneVerified = otpState.verified || existingAccount.phoneVerified,
             photoVerified = nonEmptyPhotos.isNotEmpty(),
             idVerified = idTelemetry.status == "verified" || idTelemetry.selfieCaptured || existingProfile.idVerified,
-            discoverable = !existingAccount.discreetMode
+            discoverable = !existingAccount.discreetMode,
+            datingPreferences = datingPreferences
         )
         viewModel.completeOnboarding(updatedAccount, updatedProfile)
     }
@@ -399,7 +539,11 @@ fun OnboardingFlowScreen(
                             onClick = { finalizeOnboarding() },
                             modifier = Modifier.testTag("onboarding_skip_demo_button")
                         ) {
-                            Text("Skip to Demo", style = MaterialTheme.typography.labelMedium, color = OrynTerracotta)
+                            Text(
+                                text = if (viewModel.isLocalSession) "Skip to Demo" else "Skip for Now",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OrynTerracotta
+                            )
                         }
                         Surface(
                             shape = CircleShape,
@@ -530,12 +674,36 @@ fun OnboardingFlowScreen(
                         onAgeChange = { ageText = it },
                         gender = gender,
                         onGenderChange = { newGender -> gender = newGender },
+                        hijabStatus = hijabStatus,
+                        onHijabStatusChange = { hijabStatus = it },
                         lifeChapter = lifeChapter,
                         onLifeChapterChange = { lifeChapter = it },
+                        marriageIntention = marriageIntention,
+                        onMarriageIntentionChange = { marriageIntention = it },
+                        nativeLanguage = nativeLanguage,
+                        onNativeLanguageChange = { nativeLanguage = it },
+                        spokenLanguages = spokenLanguages,
+                        onSpokenLanguagesChange = { spokenLanguages = it },
+                        hasChildren = hasChildren,
+                        onHasChildrenChange = { hasChildren = it },
+                        childrenCount = childrenCount,
+                        onChildrenCountChange = { childrenCount = it },
+                        willingToMarryWithChildren = willingToMarryWithChildren,
+                        onWillingToMarryWithChildrenChange = { willingToMarryWithChildren = it },
                         heightCm = heightCm,
                         onHeightChange = { heightCm = it },
                         fitnessRhythm = fitnessRhythm,
                         onFitnessChange = { fitnessRhythm = it },
+                        nationalities = nationalities,
+                        onNationalitiesChange = { nationalities = it },
+                        originGeo = originGeo,
+                        onOriginGeoChange = { originGeo = it },
+                        residenceGeo = residenceGeo,
+                        onResidenceGeoChange = {
+                            residenceGeo = it
+                            if (it.city.isNotBlank()) cityName = it.city
+                            if (it.district.isNotBlank()) neighborhoodName = it.district
+                        },
                         primaryNationalityIso = primaryNationalityIso,
                         onPrimaryNationalityChange = { primaryNationalityIso = it },
                         heritage = heritage,
@@ -630,7 +798,41 @@ fun OnboardingFlowScreen(
                         requireSameSchool = requireSameSchool,
                         onRequireSameSchoolChange = { requireSameSchool = it },
                         acceptUnknownReligiousDetails = acceptUnknownReligiousDetails,
-                        onAcceptUnknownReligiousDetailsChange = { acceptUnknownReligiousDetails = it }
+                        onAcceptUnknownReligiousDetailsChange = { acceptUnknownReligiousDetails = it },
+                        allowPartialReligiousHierarchyMatch = allowPartialReligiousHierarchyMatch,
+                        onAllowPartialReligiousHierarchyMatchChange = { allowPartialReligiousHierarchyMatch = it },
+                        preferredHijabStatus = preferredHijabStatus,
+                        hijabMandatory = hijabMandatory,
+                        onPreferredHijabChange = { preferredHijabStatus = it },
+                        onHijabMandatoryChange = { hijabMandatory = it },
+                        preferredNationalities = preferredNationalities,
+                        nationalityMandatory = nationalityMandatory,
+                        onPreferredNationalitiesChange = { preferredNationalities = it },
+                        onNationalityMandatoryChange = { nationalityMandatory = it },
+                        preferredResidenceLocations = preferredResidenceLocations,
+                        residenceLocationMandatory = residenceLocationMandatory,
+                        onPreferredResidenceLocationsChange = { preferredResidenceLocations = it },
+                        onResidenceLocationMandatoryChange = { residenceLocationMandatory = it },
+                        preferredOriginLocations = preferredOriginLocations,
+                        originLocationMandatory = originLocationMandatory,
+                        onPreferredOriginLocationsChange = { preferredOriginLocations = it },
+                        onOriginLocationMandatoryChange = { originLocationMandatory = it },
+                        preferredCompoundGeoQueries = preferredCompoundGeoQueries,
+                        compoundGeoMandatory = compoundGeoMandatory,
+                        onPreferredCompoundGeoQueriesChange = { preferredCompoundGeoQueries = it },
+                        onCompoundGeoMandatoryChange = { compoundGeoMandatory = it },
+                        preferredMaritalStatuses = preferredMaritalStatuses,
+                        maritalStatusMandatory = maritalStatusMandatory,
+                        onPreferredMaritalStatusesChange = { preferredMaritalStatuses = it },
+                        onMaritalStatusMandatoryChange = { maritalStatusMandatory = it },
+                        acceptedLanguages = acceptedLanguages,
+                        languageMandatory = languageMandatory,
+                        onAcceptedLanguagesChange = { acceptedLanguages = it },
+                        onLanguageMandatoryChange = { languageMandatory = it },
+                        marriageIntentionMandatory = marriageIntentionMandatory,
+                        onMarriageIntentionMandatoryChange = { marriageIntentionMandatory = it },
+                        childrenMandatory = childrenMandatory,
+                        onChildrenMandatoryChange = { childrenMandatory = it }
                     )
                 }
 

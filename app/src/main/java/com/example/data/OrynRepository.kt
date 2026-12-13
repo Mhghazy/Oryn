@@ -117,6 +117,7 @@ class OrynRepository(
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(DiscoveryProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
             }
             .logFirestoreErrors(userId, OperationType.LIST, path)
             .collect { emit(it) }
@@ -148,7 +149,10 @@ class OrynRepository(
                     .await()
                 snap.toObjects(DiscoveryProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     .forEach { profile ->
-                        if (profile.userId.isNotBlank()) {
+                        val isSynOrDemo = profile.isSynthetic ||
+                            profile.userId.startsWith("syn_") ||
+                            profile.userId.startsWith("demo_")
+                        if (profile.userId.isNotBlank() && !isSynOrDemo) {
                             collected[profile.userId] = profile
                         }
                     }
@@ -275,6 +279,25 @@ class OrynRepository(
             val profileRef = db.collection("profiles").document(uid)
             val profileSnap = profileRef.get().await()
             if (!profileSnap.exists()) {
+                val resolvedOrigin = signUpDraft?.originGeo?.takeIf { it.hasAny() }
+                    ?: com.example.domain.catalog.GeoAddressTier(
+                        countryIso3 = resolvedCountryIso3,
+                        countryName = resolvedCountryName
+                    )
+                val resolvedResidence = signUpDraft?.residenceGeo?.takeIf { it.hasAny() }
+                    ?: com.example.domain.catalog.GeoAddressTier(
+                        countryIso3 = resolvedCountryIso3,
+                        countryName = resolvedCountryName,
+                        city = resolvedCity,
+                        district = defaultNeighborhood
+                    )
+                val resolvedNationalities = signUpDraft?.nationalities?.filter { it.isNotBlank() }
+                    ?.ifEmpty { listOf(resolvedCountryIso3) }
+                    ?: listOf(resolvedCountryIso3)
+                val resolvedNativeLang = signUpDraft?.nativeLanguage?.trim()?.takeIf { it.isNotEmpty() } ?: "English"
+                val resolvedSpokenLangs = signUpDraft?.spokenLanguages?.filter { it.isNotBlank() }?.distinct().orEmpty()
+                val resolvedMarriageIntention = signUpDraft?.marriageIntention?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: com.example.domain.catalog.OrynFaithCatalog.marriageIntentionOptions.first()
                 val initialProfile = DiscoveryProfile(
                     userId = uid,
                     displayName = resolvedName.take(60),
@@ -283,8 +306,27 @@ class OrynRepository(
                     gender = resolvedGender,
                     interestedIn = defaultInterestedInForGender(resolvedGender),
                     maritalStatus = resolvedMaritalStatus,
-                    faith = "Muslim",
-                    primaryNationality = resolvedCountryIso3,
+                    faith = "Islam",
+                    faithBranch = "Sunni",
+                    schoolOfThought = "Hanafi",
+                    hijabStatus = if (resolvedGender.equals("Man", ignoreCase = true) || resolvedGender.equals("Male", ignoreCase = true)) {
+                        ""
+                    } else {
+                        signUpDraft?.hijabStatus?.takeIf { it.isNotBlank() }
+                            ?: com.example.domain.catalog.OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED
+                    },
+                    hasChildren = signUpDraft?.hasChildren ?: false,
+                    childrenCount = if (signUpDraft?.hasChildren == true) (signUpDraft.childrenCount) else 0,
+                    willingToMarryWithChildren = signUpDraft?.willingToMarryWithChildren?.ifBlank { "Open" } ?: "Open",
+                    primaryNationality = resolvedNationalities.firstOrNull() ?: resolvedCountryIso3,
+                    nationalities = resolvedNationalities,
+                    originGeo = resolvedOrigin,
+                    residenceGeo = resolvedResidence,
+                    nativeLanguage = resolvedNativeLang,
+                    spokenLanguages = resolvedSpokenLangs,
+                    languagePreferences = (listOf(resolvedNativeLang) + resolvedSpokenLangs).distinct(),
+                    marriageIntention = resolvedMarriageIntention,
+                    datingIntentions = resolvedMarriageIntention,
                     cityName = resolvedCity,
                     neighborhoodName = defaultNeighborhood,
                     latitude = obfuscated.latitude,

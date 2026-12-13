@@ -6,8 +6,8 @@ import kotlin.math.ceil
 
 /**
  * Deterministic single-user discovery ranking & cursor/offset pagination.
- * Fixes global_first ranking so compatibility score is never zeroed out,
- * enforces discoverable/safety constraints, and breaks ties strictly by candidate userId ASC.
+ * Executes Stage 1 (gender bipartition), Stage 2 (strict fail-closed eligibility),
+ * Stage 3-4 (MH-SMA + deterministic weighted scoring), and Stage 5 (one-way vs reciprocal vs mutual status).
  */
 object DeterministicDiscoveryRanker {
 
@@ -18,12 +18,13 @@ object DeterministicDiscoveryRanker {
         excludedUids: Set<String> = emptySet(),
         partnerAccounts: Map<String, UserAccount> = emptyMap(),
         config: ScoringConfiguration = ScoringConfiguration(),
-        likedByCandidateUids: Set<String> = emptySet()
+        likedByCandidateUids: Set<String> = emptySet(),
+        mutualMatchedUids: Set<String> = emptySet()
     ): List<RankedDiscoveryItem> {
         val seeker = MatchingParticipant.from(
             account = account,
             profile = myProfile,
-            isSynthetic = myProfile.userId.startsWith("syn_"),
+            isSynthetic = myProfile.isSynthetic || myProfile.userId.startsWith("syn_"),
             likedByUids = likedByCandidateUids
         )
         val seekerPart = GenderPartitioner.parseBinaryPartition(seeker.gender) ?: return emptyList()
@@ -31,7 +32,7 @@ object DeterministicDiscoveryRanker {
         val effectiveConfig = config.withUserWeights(account.scoringWeights)
         val ranked = mutableListOf<RankedDiscoveryItem>()
         for (candidateProfile in candidates.distinctBy { it.userId }) {
-            val candidateIsSynthetic = candidateProfile.userId.startsWith("syn_")
+            val candidateIsSynthetic = candidateProfile.isSynthetic || candidateProfile.userId.startsWith("syn_")
             val partnerAccount = partnerAccounts[candidateProfile.userId]
             val candidate = if (partnerAccount != null) {
                 MatchingParticipant.from(
@@ -41,8 +42,8 @@ object DeterministicDiscoveryRanker {
                     likedByUids = if (candidateProfile.userId in likedByCandidateUids) setOf(seeker.userId) else emptySet()
                 )
             } else {
-                // Public profile fallback when partner's private users/{uid} doc is owner-locked.
-                // Public reciprocal attributes (Man <-> Woman, interestedIn, discoverable) remain enforced.
+                // Public profile projection when partner's private users/{uid} doc is owner-locked.
+                // Mandatory seeker-to-candidate rules remain fail-closed; reverse checks evaluate public attributes only.
                 MatchingParticipant.from(
                     account = UserAccount(
                         userId = candidateProfile.userId,
@@ -56,7 +57,7 @@ object DeterministicDiscoveryRanker {
                     ),
                     profile = candidateProfile,
                     isSynthetic = candidateIsSynthetic,
-                    likedByUids = emptySet()
+                    likedByUids = if (candidateProfile.userId in likedByCandidateUids) setOf(seeker.userId) else emptySet()
                 )
             }
 
@@ -90,7 +91,11 @@ object DeterministicDiscoveryRanker {
                         enforceRejectedReligiousFilters = false,
                         enforceSameReligionBranchSchool = false,
                         enforceRequiredBeliefsAndPractices = false,
-                        enforceMarriageIntentionConstraint = false
+                        enforceMarriageIntentionConstraint = false,
+                        enforceHijabPreference = false,
+                        enforceNationalityAndGeoFilters = false,
+                        enforceLanguageFilters = false,
+                        enforceMaritalAndChildrenFilters = false
                     ),
                     externalExcludedUids = emptySet()
                 )
@@ -108,6 +113,24 @@ object DeterministicDiscoveryRanker {
             val woman = if (seekerPart == BinaryPartition.WOMAN) seeker else candidate
             val scoreResult = ReciprocalCompatibilityScorer.scoreReciprocal(man, woman, effectiveConfig)
 
+            val candidateToSeekerEligible = if (seekerPart == BinaryPartition.MAN) {
+                eligibility.womanToMan.eligible
+            } else {
+                eligibility.manToWoman.eligible
+            }
+            val seekerToCandidateEligible = if (seekerPart == BinaryPartition.MAN) {
+                eligibility.manToWoman.eligible
+            } else {
+                eligibility.womanToMan.eligible
+            }
+            val mutualVerified = partnerAccount != null && eligibility.eligible
+            val mutualStatus = when {
+                candidateProfile.userId in mutualMatchedUids -> MutualMatchStatus.MUTUAL_MATCH
+                mutualVerified -> MutualMatchStatus.RECIPROCAL_COMPATIBLE
+                candidateProfile.userId in likedByCandidateUids -> MutualMatchStatus.RECIPROCAL_COMPATIBLE
+                else -> MutualMatchStatus.ONE_WAY_ELIGIBLE
+            }
+
             ranked += RankedDiscoveryItem(
                 profile = candidateProfile,
                 edgeScore = scoreResult.score,
@@ -115,19 +138,19 @@ object DeterministicDiscoveryRanker {
                 distanceKm = seeker.distanceKmTo(candidate),
                 reasons = scoreResult.reasons,
                 explanationText = scoreResult.explanationText,
-                reciprocalScore = scoreResult
+                reciprocalScore = scoreResult,
+                mutualStatus = mutualStatus,
+                seekerToCandidateEligible = seekerToCandidateEligible,
+                candidateToSeekerEligible = candidateToSeekerEligible,
+                mutualPreferencesVerified = mutualVerified
             )
         }
 
         val comparator = if (seeker.priorityOrder == "global_first") {
-            // Prioritize global reciprocal compatibility score regardless of distance bucket,
-            // with deterministic distance & canonical ID tie-breaking (never zeroes out score).
             compareByDescending<RankedDiscoveryItem> { it.edgeScore }
                 .thenBy { it.distanceKm }
                 .thenBy { it.profile.userId }
         } else {
-            // local_first: compare integer percentage tiers first so very nearby members within
-            // the same score band surface ahead of distant equals, still ordered by compatibility.
             compareByDescending<RankedDiscoveryItem> { it.scorePercent }
                 .thenByDescending { it.edgeScore }
                 .thenBy { it.distanceKm }
@@ -145,7 +168,9 @@ object DeterministicDiscoveryRanker {
         pageSize: Int,
         excludedUids: Set<String> = emptySet(),
         partnerAccounts: Map<String, UserAccount> = emptyMap(),
-        config: ScoringConfiguration = ScoringConfiguration()
+        config: ScoringConfiguration = ScoringConfiguration(),
+        likedByCandidateUids: Set<String> = emptySet(),
+        mutualMatchedUids: Set<String> = emptySet()
     ): PaginatedDiscoveryResult {
         require(page >= 0) { "page must be >= 0" }
         require(pageSize > 0) { "pageSize must be > 0" }
@@ -156,7 +181,9 @@ object DeterministicDiscoveryRanker {
             candidates = candidates,
             excludedUids = excludedUids,
             partnerAccounts = partnerAccounts,
-            config = config
+            config = config,
+            likedByCandidateUids = likedByCandidateUids,
+            mutualMatchedUids = mutualMatchedUids
         )
         val total = fullRanked.size
         val totalPages = if (total == 0) 0 else ceil(total.toDouble() / pageSize.toDouble()).toInt()

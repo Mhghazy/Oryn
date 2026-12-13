@@ -86,7 +86,7 @@ fun DatingPreferencesSummaryCard(
             if (summary != "Open to all") "${cat.title}: $summary" else null
         }
         if (activeLabels.isEmpty()) {
-            "Height, intentions, family, lifestyle & education • Open to all"
+            "Height, marriage intention, family, lifestyle & education • Open to all"
         } else {
             activeLabels.take(2).joinToString(" • ") +
                 if (activeLabels.size > 2) " (+${activeLabels.size - 2} more)" else ""
@@ -137,7 +137,7 @@ fun DatingPreferencesSummaryCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Dating preferences",
+                            text = "Partner & Marriage Preferences",
                             style = MaterialTheme.typography.titleSmall,
                             color = OrynInk,
                             fontWeight = FontWeight.SemiBold
@@ -170,7 +170,7 @@ fun DatingPreferencesSummaryCard(
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Filled.ChevronRight,
-                contentDescription = "Edit dating preferences",
+                contentDescription = "Edit partner preferences",
                 tint = OrynMutedTaupe
             )
         }
@@ -209,7 +209,10 @@ fun DatingPreferencesModalSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
@@ -218,18 +221,20 @@ fun DatingPreferencesModalSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close dating preferences",
+                            contentDescription = "Close partner preferences",
                             tint = OrynInk
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Dating preferences",
+                        text = "Partner & Marriage Preferences",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp
+                            fontSize = 19.sp
                         ),
-                        color = OrynInk
+                        color = OrynInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -243,7 +248,9 @@ fun DatingPreferencesModalSheet(
                         Text(
                             text = "Reset",
                             style = MaterialTheme.typography.labelLarge,
-                            color = OrynTerracotta
+                            color = OrynTerracotta,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -292,7 +299,7 @@ fun DatingPreferencesModalSheet(
                     color = OrynUmber
                 )
                 OrynPrimaryButton(
-                    text = "Save Dating Preferences",
+                    text = "Save Partner Preferences",
                     isLoading = isSaving,
                     leadingIcon = Icons.Filled.Check,
                     onClick = {
@@ -686,14 +693,37 @@ fun CandidateDatingPreferencesCard(
 ) {
     val personalTraits = remember(profile) {
         buildList {
-            if (profile.datingIntentions.isNotBlank()) add("Intentions: ${profile.datingIntentions}")
-            if (profile.childrenStatus.isNotBlank()) add(profile.childrenStatus)
+            val intent = profile.marriageIntention.ifBlank { profile.datingIntentions }
+            if (intent.isNotBlank()) add("Intention: $intent")
+            if (profile.maritalStatus.isNotBlank()) add("Marital Status: ${profile.maritalStatus}")
+            val isFemale = profile.gender.equals("Woman", ignoreCase = true) ||
+                profile.gender.equals("Female", ignoreCase = true)
+            if (isFemale && profile.hijabStatus.isNotBlank()) {
+                add("Hijab: ${profile.hijabStatus}")
+            }
+            when (profile.hasChildren) {
+                true -> add("Children: ${profile.childrenCount.coerceAtLeast(1)}")
+                false -> add("Children: No")
+                null -> if (profile.childrenStatus.isNotBlank()) add(profile.childrenStatus)
+            }
+            if (profile.willingToMarryWithChildren.isNotBlank()) {
+                add("With Children: ${profile.willingToMarryWithChildren}")
+            }
+            val nats = profile.resolvedNationalities()
+            if (nats.isNotEmpty()) {
+                val natNames = nats.joinToString(", ") { code ->
+                    com.example.domain.catalog.OrynCountriesCatalog.findByIsoOrName(code)?.name ?: code
+                }
+                add("Nationality: $natNames")
+            }
+            val originLabel = profile.resolvedOriginGeo().summaryLabel()
+            if (originLabel.isNotBlank()) add("Origin: $originLabel")
+            val residenceLabel = profile.resolvedResidenceGeo().summaryLabel()
+            if (residenceLabel.isNotBlank()) add("Residence: $residenceLabel")
+            val langs = profile.resolvedSpokenLanguages()
+            if (langs.isNotEmpty()) add("Languages: ${langs.joinToString(", ")}")
             if (profile.familyPlans.isNotBlank()) add("Family: ${profile.familyPlans}")
-            if (profile.drinking.isNotBlank()) add("Drinking: ${profile.drinking}")
             if (profile.smoking.isNotBlank()) add("Smoking: ${profile.smoking}")
-            if (profile.marijuana.isNotBlank()) add("Marijuana: ${profile.marijuana}")
-            if (profile.drugs.isNotBlank()) add("Drugs: ${profile.drugs}")
-            if (profile.politics.isNotBlank()) add("Politics: ${profile.politics}")
         }
     }
     val prefs = profile.datingPreferences
@@ -723,7 +753,7 @@ fun CandidateDatingPreferencesCard(
         ) {
             if (personalTraits.isNotEmpty()) {
                 Text(
-                    text = "DATING DETAILS & LIFESTYLE",
+                    text = "MARRIAGE PROFILE & LIFESTYLE",
                     style = MaterialTheme.typography.labelSmall,
                     color = OrynTerracotta
                 )
@@ -747,7 +777,7 @@ fun CandidateDatingPreferencesCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${profile.displayName.uppercase()}'S DATING PREFERENCES",
+                        text = "${profile.displayName.uppercase()}'S PARTNER PREFERENCES",
                         style = MaterialTheme.typography.labelSmall,
                         color = OrynTerracotta
                     )

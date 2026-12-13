@@ -193,6 +193,11 @@ data class ExtractedPreferenceUpdate(
     val proposedRequireSameReligion: Boolean? = null,
     val proposedRequireSameBranch: Boolean? = null,
     val proposedDatingIntentions: List<String> = emptyList(),
+    val proposedHijabStatus: String? = null,
+    val proposedHijabMandatory: Boolean? = null,
+    val proposedNationalities: List<String> = emptyList(),
+    val proposedResidenceCountries: List<String> = emptyList(),
+    val proposedResidenceCities: List<String> = emptyList(),
     val summaryForUser: String = ""
 ) {
     fun hasAnyChanges(): Boolean =
@@ -214,13 +219,23 @@ data class ExtractedPreferenceUpdate(
             proposedAcceptedSchools.isNotEmpty() ||
             proposedRequireSameReligion != null ||
             proposedRequireSameBranch != null ||
-            proposedDatingIntentions.isNotEmpty()
+            proposedDatingIntentions.isNotEmpty() ||
+            !proposedHijabStatus.isNullOrBlank() ||
+            proposedHijabMandatory != null ||
+            proposedNationalities.isNotEmpty() ||
+            proposedResidenceCountries.isNotEmpty() ||
+            proposedResidenceCities.isNotEmpty()
 
     fun humanSummary(): String {
         if (summaryForUser.isNotBlank()) return summaryForUser.trim().take(550)
         val parts = buildList {
             if (religiousPreferences.isNotEmpty()) add("Faith: ${religiousPreferences.joinToString(", ")}")
-            if (relationshipGoals.isNotEmpty()) add("Goals: ${relationshipGoals.joinToString(", ")}")
+            if (relationshipGoals.isNotEmpty()) add("Marriage Goals: ${relationshipGoals.joinToString(", ")}")
+            if (!proposedHijabStatus.isNullOrBlank()) add("Hijab: $proposedHijabStatus")
+            if (proposedNationalities.isNotEmpty()) add("Nationalities: ${proposedNationalities.joinToString(", ")}")
+            if (proposedResidenceCities.isNotEmpty() || proposedResidenceCountries.isNotEmpty()) {
+                add("Location: ${(proposedResidenceCities + proposedResidenceCountries).joinToString(", ")}")
+            }
             if (personalityPreferences.isNotEmpty()) add("Personality: ${personalityPreferences.joinToString(", ")}")
             if (preferredPartnerTraits.isNotEmpty()) add("Traits: ${preferredPartnerTraits.joinToString(", ")}")
             if (dealBreakers.isNotEmpty()) add("Boundaries: ${dealBreakers.joinToString(", ")}")
@@ -250,7 +265,13 @@ data class GroundedCandidateBrief(
     val bioSnippet: String,
     val computedScorePercent: Int,
     val distanceKm: Int,
-    val matchReasons: List<String>
+    val matchReasons: List<String>,
+    val hijabStatus: String = "",
+    val nationalities: List<String> = emptyList(),
+    val residenceSummary: String = "",
+    val originSummary: String = "",
+    val maritalStatus: String = "",
+    val hasChildrenLabel: String = ""
 )
 
 data class AiMatchRecommendation(

@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.domain.catalog.GeoAddressTier
 import com.example.domain.catalog.OrynFaithCatalog
 import com.example.domain.model.DatingPreferenceCategory
 import com.example.domain.model.DatingPreferences
@@ -73,6 +74,17 @@ data class FakePoolRecord(
             "preferredAgeMin" to preferredAgeMin.coerceIn(18, 99),
             "preferredAgeMax" to preferredAgeMax.coerceIn(preferredAgeMin.coerceIn(18, 99), 99),
             "preferredMaxDistanceKm" to preferredMaxDistanceKm.coerceIn(5, 500),
+            "hijabStatus" to profile.hijabStatus.take(32),
+            "hasChildren" to (profile.hasChildren ?: false),
+            "childrenCount" to profile.childrenCount.coerceIn(0, 20),
+            "willingToMarryWithChildren" to profile.willingToMarryWithChildren.take(24),
+            "nationalities" to profile.resolvedNationalities().take(8),
+            "originGeo" to profile.resolvedOriginGeo().toFirestoreMap(),
+            "residenceGeo" to profile.resolvedResidenceGeo().toFirestoreMap(),
+            "nativeLanguage" to profile.nativeLanguage.take(40),
+            "spokenLanguages" to profile.resolvedSpokenLanguages().take(10),
+            "languagePreferences" to profile.resolvedSpokenLanguages().take(10),
+            "marriageIntention" to profile.marriageIntention.ifBlank { profile.datingIntentions }.take(60),
             "datingIntentions" to profile.datingIntentions.take(60),
             "childrenStatus" to profile.childrenStatus.take(60),
             "familyPlans" to profile.familyPlans.take(60),
@@ -136,6 +148,7 @@ object OrynFakePoolSeedData {
                     phoneVerified = false,
                     photoVerified = false,
                     idVerified = false,
+                    isSynthetic = true,
                     discoverable = true
                 ),
                 seedBatchId = DEMO_SHOWCASE_BATCH_ID,
@@ -209,18 +222,19 @@ object OrynFakePoolSeedData {
 
         var age = (18 + ((idx * 13 + (if (gender == "Man") 3 else 7)) % 60)).toLong().coerceIn(18L, 77L)
         var maritalStatus = when {
-            idx % 7 == 0 -> "Previously Partnered"
+            idx % 7 == 0 -> "Divorced"
             idx % 13 == 0 -> "Widowed"
             else -> "Single"
         }
 
-        val traditions = OrynFaithCatalog.tier1Traditions.filter { it != "Other" }
-        var faith = traditions[(idx + (if (gender == "Man") 0 else 2)) % traditions.size]
-        val branches = OrynFaithCatalog.branchesFor(faith).filter { it != "Other" }
+        val focusedTraditions = listOf("Islam", "Christianity")
+        var faith = focusedTraditions[(idx + (if (gender == "Man") 0 else 1)) % focusedTraditions.size]
+        val branches = OrynFaithCatalog.branchesFor(faith).filter { it != "Other" && !it.startsWith("Other ") }
         var branch = branches[idx % branches.size]
-        val schools = OrynFaithCatalog.schoolsFor(branch).filter { it != "Other" }
+        val schools = OrynFaithCatalog.schoolsFor(branch).filter { it != "Other" && it != "No particular school" }
+            .ifEmpty { listOf("Traditional Practice") }
         var school = schools[idx % schools.size]
-        var practice = OrynFaithCatalog.practiceCadences[idx % OrynFaithCatalog.practiceCadences.size]
+        var practice = OrynFaithCatalog.practiceCadences[idx % (OrynFaithCatalog.practiceCadences.size - 1)]
         var dietary = OrynFaithCatalog.dietaryOptions[idx % OrynFaithCatalog.dietaryOptions.size]
         var city = "London"
         var hood = "Marylebone"
@@ -230,12 +244,21 @@ object OrynFakePoolSeedData {
         var prefMin = max(18, age.toInt() - 5)
         var prefMax = min(77, age.toInt() + 7)
         var prefDist = 50
+        var originGeo = when (idx % 5) {
+            0 -> GeoAddressTier("North Africa", "EGY", "Egypt", "Cairo Governorate", "Cairo", "Nasr City")
+            1 -> GeoAddressTier("Middle East", "SYR", "Syria", "Damascus Governorate", "Damascus", "Mazzeh")
+            2 -> GeoAddressTier("North Africa", "MAR", "Morocco", "Casablanca-Settat", "Casablanca", "Maarif")
+            3 -> GeoAddressTier("Middle East", "SAU", "Saudi Arabia", "Riyadh Province", "Riyadh", "Al Olaya")
+            else -> GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Marylebone")
+        }
+        var residenceGeo = GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Marylebone")
+        var natList = listOf(originGeo.countryIso3, "GBR").distinct()
 
         when (scenario) {
             "high_compatibility" -> {
                 age = if (gender == "Man") 30L else 28L
                 maritalStatus = "Single"
-                faith = "Muslim"
+                faith = "Islam"
                 branch = "Sunni"
                 school = "Hanafi"
                 practice = "Practicing Regularly"
@@ -248,36 +271,41 @@ object OrynFakePoolSeedData {
                 prefMin = 25
                 prefMax = 38
                 prefDist = 50
+                originGeo = GeoAddressTier("North Africa", "EGY", "Egypt", "Cairo Governorate", "Cairo", "Maadi")
+                residenceGeo = GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Marylebone")
+                natList = listOf("EGY", "GBR")
             }
             "moderate_compatibility" -> {
                 age = 33L
                 maritalStatus = "Single"
-                faith = "Spiritual"
-                branch = "Interfaith Roots"
-                school = "Universal Reflection"
+                faith = "Christianity"
+                branch = "Eastern Orthodox"
+                school = "Greek Orthodox"
                 hood = "Greenwich"
                 lat = 51.4826
                 lon = -0.0077
                 tags = listOf("Architecture", "Travel", "Culinary Arts")
+                residenceGeo = GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Greenwich")
             }
             "low_compatibility" -> {
                 age = 36L
-                faith = "Atheist"
-                branch = "Scientific Naturalism"
-                school = "Philosophical Inquiry"
-                practice = "Philosophical & Values-Focused"
+                faith = "Other"
+                branch = "Other"
+                school = "Traditional Practice"
+                practice = "Quiet & Personal"
                 city = "Dubai"
                 hood = "DIFC"
                 lat = 25.2116
                 lon = 55.2816
                 tags = divergentTags.take(3)
+                residenceGeo = GeoAddressTier("Middle East", "ARE", "United Arab Emirates", "Dubai", "Dubai", "DIFC")
             }
             "incompatible_age" -> {
                 age = if (idx % 2 == 0) 19L else 66L
             }
             "incompatible_relationship_goals" -> {
                 age = 41L
-                maritalStatus = if (idx % 2 == 0) "Widowed" else "Previously Partnered"
+                maritalStatus = if (idx % 2 == 0) "Widowed" else "Divorced"
             }
             "divergent_interests" -> {
                 tags = listOf(
@@ -299,6 +327,7 @@ object OrynFakePoolSeedData {
                 prefMin = 72
                 prefMax = 77
                 prefDist = 10
+                residenceGeo = GeoAddressTier("Europe", "ISL", "Iceland", "Capital Region", "Reykjavik", "101 Harbour")
             }
             "asymmetric_mutual_preferences" -> {
                 lat = 51.5208
@@ -336,31 +365,39 @@ object OrynFakePoolSeedData {
             else -> educations[rng.nextInt(educations.size)]
         }
 
-        val intentionsOptions = DatingPreferenceCategory.DATING_INTENTIONS.options
-        val datingIntentions = when (scenario) {
-            "high_compatibility" -> if (idx % 2 == 0) "Life partner" else "Long-term relationship"
-            "incompatible_relationship_goals" -> if (idx % 2 == 0) "Short-term fun" else "Figuring out my dating goals"
-            else -> intentionsOptions[rng.nextInt(intentionsOptions.size)]
+        val marriageOptions = OrynFaithCatalog.marriageIntentionOptions
+        val marriageIntention = when (scenario) {
+            "high_compatibility" -> marriageOptions[0]
+            "incompatible_relationship_goals" -> marriageOptions.last()
+            else -> marriageOptions[rng.nextInt(marriageOptions.size)]
         }
-        val childrenStatus = if (age >= 36 && rng.nextInt(100) < 32) {
-            "Have children"
-        } else {
-            "Don't have children"
+        val hasChildBool = age >= 36 && rng.nextInt(100) < 28
+        val childCount = if (hasChildBool) rng.nextInt(1, 3) else 0
+        val childrenStatus = if (hasChildBool) "Yes" else "No"
+        val willingWithChildren = if (hasChildBool || rng.nextInt(100) < 60) "Open" else "Yes"
+
+        val hijabStatus = when {
+            gender == "Man" -> ""
+            faith == "Islam" && idx % 3 == 0 -> OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB
+            faith == "Islam" -> OrynFaithCatalog.HIJAB_STATUS_HIJAB
+            idx % 5 == 0 -> OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED
+            else -> OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB
         }
+
         val familyPlansOptions = DatingPreferenceCategory.FAMILY_PLANS.options
         val familyPlans = when (scenario) {
             "high_compatibility" -> if (idx % 2 == 0) "Want children" else "Open to children"
             else -> familyPlansOptions[rng.nextInt(familyPlansOptions.size)]
         }
-        val drugs = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(82, 15, 3))
-        val smoking = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(75, 18, 7))
-        val marijuana = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(68, 24, 8))
-        val drinking = when (scenario) {
-            "high_compatibility" -> if (rng.nextInt(100) < 80) "No" else "Sometimes"
-            else -> pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(42, 46, 12))
+        val drugs = "No"
+        val smoking = pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(78, 16, 6))
+        val marijuana = "No"
+        val drinking = when {
+            faith == "Islam" -> "No"
+            scenario == "high_compatibility" -> "No"
+            else -> pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(55, 38, 7))
         }
-        val politicsOptions = DatingPreferenceCategory.POLITICS.options
-        val politics = politicsOptions[rng.nextInt(politicsOptions.size)]
+        val politics = pickWeighted(rng, listOf("Moderate", "Traditional", "Community-Focused"), intArrayOf(50, 30, 20))
 
         val generatedDatingPrefs = generateRandomDatingPreferences(
             rng = rng,
@@ -379,6 +416,9 @@ object OrynFakePoolSeedData {
             if (idx % 2 == 0) "drawable://img_soraya_portrait" else "drawable://img_maya_portrait"
         }
 
+        val nativeLang = if (originGeo.countryIso3 in setOf("EGY", "SYR", "MAR", "SAU", "JOR")) "Arabic" else "English"
+        val spokenLangs = if (nativeLang == "Arabic") listOf("Arabic", "English") else listOf("English", "Arabic")
+
         val profile = DiscoveryProfile(
             userId = userId,
             displayName = name,
@@ -386,13 +426,25 @@ object OrynFakePoolSeedData {
             gender = gender,
             interestedIn = defaultInterestedInForGender(gender),
             maritalStatus = maritalStatus,
-            bio = "Synthetic dev member in $hood, $city exploring mindful companionship and shared curiosity.",
+            bio = "Synthetic dev member in $hood, $city seeking sincere marriage compatibility and shared values.",
             faith = faith,
             faithBranch = branch,
             schoolOfThought = school,
             practiceLevel = practice,
             dietaryLiving = dietary,
             heightCm = heightCm,
+            primaryNationality = natList.first(),
+            dualNationality = natList.getOrElse(1) { "" },
+            nationalities = natList,
+            originGeo = originGeo,
+            residenceGeo = residenceGeo,
+            nativeLanguage = nativeLang,
+            spokenLanguages = spokenLangs,
+            languagePreferences = spokenLangs,
+            hijabStatus = hijabStatus,
+            hasChildren = hasChildBool,
+            childrenCount = childCount,
+            willingToMarryWithChildren = willingWithChildren,
             occupation = occupations[idx % occupations.size],
             education = education,
             cityName = city,
@@ -401,7 +453,7 @@ object OrynFakePoolSeedData {
             longitude = lon,
             lifestyleTags = tags,
             promptQuestion = "Together, we could...",
-            promptAnswer = "Share quiet morning walks and thoughtful bookshop conversations.",
+            promptAnswer = "Build a marriage anchored in kindness, shared faith, and peaceful home life.",
             photoUrl = primaryPhoto,
             galleryPhotos = listOf(
                 PhotoStorySlot(1, primaryPhoto, "Weekend walk near $hood, $city"),
@@ -410,8 +462,10 @@ object OrynFakePoolSeedData {
             phoneVerified = false,
             photoVerified = false,
             idVerified = false,
+            isSynthetic = true,
             discoverable = true,
-            datingIntentions = datingIntentions,
+            marriageIntention = marriageIntention,
+            datingIntentions = marriageIntention,
             childrenStatus = childrenStatus,
             familyPlans = familyPlans,
             drugs = drugs,
@@ -468,7 +522,7 @@ object OrynFakePoolSeedData {
             maxSelect: Int = 2,
             dealbreakerChancePercent: Int = 35
         ): PreferenceCategoryFilter {
-            if (rng.nextInt(100) < openChancePercent) {
+            if (rng.nextInt(100) < openChancePercent || category.options.isEmpty()) {
                 return PreferenceCategoryFilter(selectedValues = emptyList(), dealbreaker = false)
             }
             val pool = category.options
@@ -482,14 +536,14 @@ object OrynFakePoolSeedData {
 
         val intentionsFilter = when (scenario) {
             "high_compatibility" -> PreferenceCategoryFilter(
-                selectedValues = listOf("Life partner", "Long-term relationship"),
+                selectedValues = listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
                 dealbreaker = true
             )
             "incompatible_relationship_goals" -> PreferenceCategoryFilter(
-                selectedValues = listOf("Short-term fun", "Figuring out my dating goals"),
-                dealbreaker = false
+                selectedValues = listOf("Family-involved marriage introduction"),
+                dealbreaker = true
             )
-            else -> randomFilter(DatingPreferenceCategory.DATING_INTENTIONS, openChancePercent = 20, maxSelect = 2, dealbreakerChancePercent = 45)
+            else -> randomFilter(DatingPreferenceCategory.MARRIAGE_INTENTIONS, openChancePercent = 20, maxSelect = 2, dealbreakerChancePercent = 40)
         }
 
         val familyFilter = when (scenario) {
@@ -500,28 +554,23 @@ object OrynFakePoolSeedData {
             else -> randomFilter(DatingPreferenceCategory.FAMILY_PLANS, openChancePercent = 25, maxSelect = 2, dealbreakerChancePercent = 35)
         }
 
+        val allowDealbreakers = scenario != "asymmetric_mutual_preferences"
         return DatingPreferences(
             heightOpenToAll = heightOpen,
             heightMinCm = hMin,
             heightMaxCm = hMax,
-            heightDealbreaker = !heightOpen && rng.nextInt(100) < 30,
-            datingIntentions = intentionsFilter,
-            children = randomFilter(DatingPreferenceCategory.CHILDREN, openChancePercent = 35, maxSelect = 1, dealbreakerChancePercent = 30),
-            familyPlans = familyFilter,
-            drugs = if (rng.nextInt(100) < 65) {
-                PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = rng.nextInt(100) < 55)
-            } else {
-                randomFilter(DatingPreferenceCategory.DRUGS, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = 25)
-            },
+            heightDealbreaker = allowDealbreakers && !heightOpen && rng.nextInt(100) < 30,
+            datingIntentions = intentionsFilter.let { if (allowDealbreakers) it else it.copy(dealbreaker = false) },
+            maritalStatus = randomFilter(DatingPreferenceCategory.MARITAL_STATUS, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0),
+            children = randomFilter(DatingPreferenceCategory.CHILDREN, openChancePercent = 35, maxSelect = 1, dealbreakerChancePercent = if (allowDealbreakers) 30 else 0),
+            familyPlans = familyFilter.let { if (allowDealbreakers) it else it.copy(dealbreaker = false) },
             smoking = if (rng.nextInt(100) < 60) {
-                PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = rng.nextInt(100) < 45)
+                PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = allowDealbreakers && rng.nextInt(100) < 45)
             } else {
-                randomFilter(DatingPreferenceCategory.SMOKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = 25)
+                randomFilter(DatingPreferenceCategory.SMOKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0)
             },
-            marijuana = randomFilter(DatingPreferenceCategory.MARIJUANA, openChancePercent = 45, maxSelect = 2, dealbreakerChancePercent = 25),
-            drinking = randomFilter(DatingPreferenceCategory.DRINKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = 30),
-            politics = randomFilter(DatingPreferenceCategory.POLITICS, openChancePercent = 45, maxSelect = 2, dealbreakerChancePercent = 20),
-            education = randomFilter(DatingPreferenceCategory.EDUCATION, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = 25)
+            drinking = randomFilter(DatingPreferenceCategory.DRINKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 30 else 0),
+            education = randomFilter(DatingPreferenceCategory.EDUCATION, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0)
         )
     }
 }

@@ -90,7 +90,9 @@ import com.example.BuildConfig
 import com.example.debug.SyntheticDiscoverBridge
 import com.example.domain.CompatibilityEvaluation
 import com.example.domain.OrynCompatibilityEngine
+import com.example.domain.catalog.OrynCountriesCatalog
 import com.example.domain.location.LocationPrivacyEngine
+import com.example.domain.matching.MutualMatchStatus
 import com.example.domain.model.DemoPersona
 import com.example.domain.model.DiscoverViewMode
 import com.example.domain.model.DiscoveryProfile
@@ -104,6 +106,7 @@ import com.example.ui.components.OrynOutlinedButton
 import com.example.ui.components.OrynPrimaryButton
 import com.example.ui.components.OrynTagPill
 import com.example.ui.components.OrynVerifiedBadge
+import com.example.ui.components.mutualStatusLabel
 import com.example.ui.components.resolveOrynImageModel
 import com.example.ui.theme.OrynAlabaster
 import com.example.ui.theme.OrynCream
@@ -149,10 +152,10 @@ fun DiscoverScreen(
     var noteDraft by remember { mutableStateOf("") }
     var viewMode by remember {
         mutableStateOf(
-            if (!viewModel.isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)) {
+            if (viewModel.isLocalSession && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
                 DiscoverViewMode.LIST
             } else {
-                DiscoverViewMode.DECK
+                DiscoverViewMode.LIST
             }
         )
     }
@@ -178,7 +181,7 @@ fun DiscoverScreen(
                     color = OrynEspresso
                 )
                 Text(
-                    text = "SUGGESTED INTRODUCTIONS • PURPOSEFUL PACE",
+                    text = "MARRIAGE INTRODUCTIONS • SERIOUS INTENT",
                     style = MaterialTheme.typography.labelSmall,
                     color = OrynTerracotta
                 )
@@ -265,7 +268,7 @@ fun DiscoverScreen(
             is UiState.Success -> {
                 val bundle: DiscoverFeedBundle = current.data
                 val isDebugVirtualBarVisible =
-                    !viewModel.isLocalSession || (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE)
+                    viewModel.isLocalSession && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
                 val candidate = remember(bundle.candidates, selectedCandidateId) {
                     bundle.candidates.firstOrNull { it.userId == selectedCandidateId }
                         ?: bundle.candidates.firstOrNull()
@@ -318,14 +321,14 @@ fun DiscoverScreen(
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = "You're caught up in ${bundle.account.cityName}",
+                                    text = "No profiles match your strict criteria right now",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = OrynEspresso,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "No additional suggested introductions match ${bundle.myProfile.displayName} within ${bundle.account.maxDistanceKm} km ${bundle.account.reachMode} scope right now. Expand your Privacy Halo or switch to Worldwide.",
+                                    text = "All candidates must satisfy your mandatory marriage filters within ${bundle.account.maxDistanceKm} km ${bundle.account.reachMode} scope. ORYN never relaxes your boundaries automatically.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = OrynUmber,
                                     textAlign = TextAlign.Center
@@ -380,6 +383,7 @@ fun DiscoverScreen(
                             val gm = remember(item.userId, bundle.myProfile.gender) {
                                 OrynCompatibilityEngine.genderMatch(bundle.myProfile, item)
                             }
+                            val mutualStatus = bundle.rankedDetailsByUid[item.userId]?.mutualStatus ?: eval.mutualStatus
                             val likedFirst = bundle.incomingLikesByUid.containsKey(item.userId)
                             val connectedMatchId = bundle.connectedMatchIdByPartner[item.userId]
                             val rowConnectLabel = when {
@@ -394,6 +398,7 @@ fun DiscoverScreen(
                                 distanceKm = distKm,
                                 genderMatch = gm,
                                 evaluation = eval,
+                                mutualStatus = mutualStatus,
                                 likedYouFirst = likedFirst,
                                 connectedMatchId = connectedMatchId,
                                 connectActionLabel = rowConnectLabel,
@@ -458,6 +463,7 @@ fun DiscoverScreen(
                     val evaluation = remember(candidate.userId, bundle.myProfile, bundle.account) {
                         OrynCompatibilityEngine.evaluate(bundle.account, bundle.myProfile, candidate)
                     }
+                    val mutualStatus = bundle.rankedDetailsByUid[candidate.userId]?.mutualStatus ?: evaluation.mutualStatus
                     if (selectedCandidateId != null) {
                         BackHandler {
                             selectedCandidateId = null
@@ -510,6 +516,7 @@ fun DiscoverScreen(
                                 profile = candidate,
                                 distanceKm = distanceKm,
                                 evaluation = evaluation,
+                                mutualStatus = mutualStatus,
                                 likedYouFirst = incomingLike != null,
                                 onReplyToPrompt = { question ->
                                     if (isPreviewingOtherVirtual) {
@@ -812,6 +819,7 @@ fun DiscoveryProfileCard(
     profile: DiscoveryProfile,
     distanceKm: Int,
     evaluation: CompatibilityEvaluation? = null,
+    mutualStatus: MutualMatchStatus = evaluation?.mutualStatus ?: MutualMatchStatus.ONE_WAY_ELIGIBLE,
     likedYouFirst: Boolean = false,
     onReplyToPrompt: ((String) -> Unit)? = null,
     onCommentOnPhoto: ((String) -> Unit)? = null
@@ -911,7 +919,7 @@ fun DiscoveryProfileCard(
                                 border = BorderStroke(1.dp, OrynSage.copy(alpha = 0.3f))
                             ) {
                                 Text(
-                                    text = "${evaluation.scorePercent}% Alignment",
+                                    text = "${evaluation.scorePercent}% • ${mutualStatusLabel(mutualStatus)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = OrynSage,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1194,11 +1202,11 @@ fun DiscoveryProfileCard(
             }
         }
 
-        // 3-Tier Worldview, Vitals & Daily Rhythm
+        // 3-Tier Worldview, Vitals & Marriage Profile
         OrynEditorialCard(containerColor = OrynLinen, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "WORLDVIEW, VITALS & RHYTHMS",
+                    text = "WORLDVIEW, VITALS & MARRIAGE PROFILE",
                     style = MaterialTheme.typography.labelSmall,
                     color = OrynTerracotta
                 )
@@ -1208,6 +1216,29 @@ fun DiscoveryProfileCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OrynTagPill(text = profile.faithHierarchyLabel(), containerColor = OrynAlabaster)
+                    val isFemale = profile.gender.equals("Woman", true) || profile.gender.equals("Female", true)
+                    if (isFemale && profile.hijabStatus.isNotBlank()) {
+                        OrynTagPill(text = "Hijab: ${profile.hijabStatus}", containerColor = OrynAlabaster)
+                    }
+                    val nats = profile.resolvedNationalities()
+                    if (nats.isNotEmpty()) {
+                        val labels = nats.joinToString(" / ") { code ->
+                            OrynCountriesCatalog.findByIsoOrName(code)?.let { "${it.flag} ${it.name}" } ?: code
+                        }
+                        OrynTagPill(text = "Nationality: $labels", containerColor = OrynAlabaster)
+                    }
+                    val residenceSummary = profile.resolvedResidenceGeo().summaryLabel()
+                    if (residenceSummary.isNotBlank()) {
+                        OrynTagPill(text = "Resides: $residenceSummary", containerColor = OrynAlabaster)
+                    }
+                    val originSummary = profile.resolvedOriginGeo().summaryLabel()
+                    if (originSummary.isNotBlank()) {
+                        OrynTagPill(text = "Origin: $originSummary", containerColor = OrynAlabaster)
+                    }
+                    val langs = profile.resolvedSpokenLanguages()
+                    if (langs.isNotEmpty()) {
+                        OrynTagPill(text = "Languages: ${langs.joinToString(", ")}", containerColor = OrynAlabaster)
+                    }
                     if (profile.practiceLevel.isNotBlank()) {
                         OrynTagPill(text = profile.practiceLevel, containerColor = OrynAlabaster)
                     }
@@ -1223,6 +1254,10 @@ fun DiscoveryProfileCard(
                     }
                     if (profile.maritalStatus.isNotBlank()) {
                         OrynTagPill(text = profile.maritalStatus, containerColor = OrynAlabaster)
+                    }
+                    val intent = profile.marriageIntention.ifBlank { profile.datingIntentions }
+                    if (intent.isNotBlank()) {
+                        OrynTagPill(text = intent, containerColor = OrynAlabaster)
                     }
                     profile.lifestyleTags.forEach { tag ->
                         OrynTagPill(text = tag, containerColor = OrynAlabaster)
