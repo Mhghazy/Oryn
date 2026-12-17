@@ -266,7 +266,6 @@ fun OnboardingFlowScreen(
     // Step 8: Marriage Partner Preferences
     var minPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.minAge.toFloat()) }
     var maxPrefAge by remember(hydrationKey) { mutableFloatStateOf(existingAccount.maxAge.toFloat()) }
-    var openToAllTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.openToAllTraditions) }
     var acceptedTraditions by remember(hydrationKey) { mutableStateOf(existingAccount.acceptedTraditions) }
     var requireSameReligion by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameReligion) }
     var requireSameBranch by remember(hydrationKey) { mutableStateOf(existingAccount.requireSameBranch) }
@@ -360,7 +359,7 @@ fun OnboardingFlowScreen(
             priorityOrder = priorityOrder,
             targetCountries = selectedCountries,
             targetSubregions = selectedSubregions,
-            openToAllTraditions = openToAllTraditions,
+            openToAllTraditions = acceptedTraditions.isEmpty(),
             acceptedTraditions = acceptedTraditions,
             requireSameReligion = requireSameReligion,
             requireSameBranch = requireSameBranch,
@@ -781,8 +780,6 @@ fun OnboardingFlowScreen(
                         minAge = minPrefAge,
                         maxAge = maxPrefAge,
                         onAgeRangeChange = { a, b -> minPrefAge = a; maxPrefAge = b },
-                        openToAllTraditions = openToAllTraditions,
-                        onOpenToAllChange = { openToAllTraditions = it },
                         acceptedTraditions = acceptedTraditions,
                         onToggleTradition = { t ->
                             acceptedTraditions = if (t in acceptedTraditions) acceptedTraditions - t else acceptedTraditions + t

@@ -146,6 +146,8 @@ fun AppSettingsScreen(
     val mapboxResults by viewModel.mapboxResults.collectAsStateWithLifecycle()
     val isSearchingPlaces by viewModel.isSearchingPlaces.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isSyncingFakePool by viewModel.isSyncingFakePool.collectAsStateWithLifecycle()
+    val fakePoolSyncProgress by viewModel.fakePoolSyncProgress.collectAsStateWithLifecycle()
 
     var activeDialog by remember { mutableStateOf(ActiveSettingsDialog.NONE) }
 
@@ -155,10 +157,10 @@ fun AppSettingsScreen(
         "regional" -> "Regional & commute (${account.cityName})"
         else -> "Neighborhood only (${account.neighborhoodName.ifBlank { account.cityName }})"
     }
-    val faithSubtitle = if (account.openToAllTraditions) {
-        "Aligned values • ${profile.practiceLevel.ifBlank { "Open to all traditions" }}"
+    val faithSubtitle = if (account.openToAllTraditions || account.acceptedTraditions.isEmpty()) {
+        "Aligned values • ${profile.practiceLevel.ifBlank { "No religion filter" }}"
     } else {
-        account.acceptedTraditions.ifEmpty { listOf(profile.faith) }.joinToString(", ")
+        account.acceptedTraditions.joinToString(", ")
     }
     val maskedCredentials = remember(account.phoneNumber, account.email) {
         val maskedPhone = account.phoneNumber.trim().takeIf { it.isNotEmpty() }?.let { raw ->
@@ -667,8 +669,14 @@ fun AppSettingsScreen(
                 initialPreferences = account.datingPreferences,
                 isSaving = isSaving,
                 onDismiss = { activeDialog = ActiveSettingsDialog.NONE },
-                onSavePreferences = { updatedPrefs ->
-                    viewModel.updateDatingPreferences(updatedPrefs)
+                initialMinAge = account.minAge,
+                initialMaxAge = account.maxAge,
+                onSavePreferencesWithAge = { updatedPrefs, newMinAge, newMaxAge ->
+                    viewModel.updateDatingPreferences(
+                        datingPreferences = updatedPrefs,
+                        minAge = newMinAge,
+                        maxAge = newMaxAge
+                    )
                 }
             )
         }
@@ -877,6 +885,12 @@ fun AppSettingsScreen(
                 SyntheticInspectorEntry.InspectorModal(
                     seekerAccount = account,
                     seekerProfile = profile,
+                    isLiveSession = !isLocalSession,
+                    isSyncingFakePool = isSyncingFakePool,
+                    syncProgress = fakePoolSyncProgress,
+                    onGenerate1000PoolToFirestore = { regenerate ->
+                        viewModel.syncFakePoolToFirestoreNow(regenerateRandom = regenerate)
+                    },
                     onDismiss = { activeDialog = ActiveSettingsDialog.NONE }
                 )
             }

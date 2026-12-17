@@ -291,3 +291,31 @@ object OrynCompatibilityEngine {
         graph: BipartiteCompatibilityGraph
     ): HallFeasibilityReport = BipartiteCohortMatcher.analyzeHallFeasibility(graph)
 }
+
+fun RankedDiscoveryItem.toCompatibilityEvaluation(): CompatibilityEvaluation {
+    val r = reciprocalScore
+    return CompatibilityEvaluation(
+        scorePercent = scorePercent,
+        reasons = reasons,
+        scoreExact = r?.score ?: edgeScore,
+        maleToFemaleScore = r?.maleToFemaleScore ?: scorePercent.toDouble(),
+        femaleToMaleScore = r?.femaleToMaleScore ?: scorePercent.toDouble(),
+        scoringVersion = r?.scoringVersion ?: "oryn.marriage.v4",
+        religionScore = r?.religionScore ?: 0,
+        branchScore = r?.branchScore ?: 0,
+        schoolScore = r?.schoolScore ?: 0,
+        beliefScore = r?.beliefScore ?: 0,
+        practiceScore = r?.practiceScore ?: 0,
+        familyExpectationScore = r?.familyExpectationScore ?: 0,
+        relationshipGoalScore = r?.relationshipGoalScore ?: 0,
+        semanticSimilarityScore = r?.semanticSimilarityScore ?: 0,
+        nationalityScore = r?.nationalityScore ?: 0,
+        geoHierarchyScore = r?.geoHierarchyScore ?: 0,
+        languageScore = r?.languageScore ?: 0,
+        dataCompletenessScore = r?.dataCompletenessScore ?: 100,
+        ontologyVersion = r?.ontologyVersion ?: "oryn.ontology.v1",
+        explanationText = explanationText.ifBlank { r?.explanationText.orEmpty() },
+        dimensionBreakdown = r?.dimensionBreakdown.orEmpty(),
+        mutualStatus = mutualStatus
+    )
+}

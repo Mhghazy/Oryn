@@ -135,16 +135,8 @@ object AiRecommendationCoordinator {
             DatingPreferences.isMarriageOnlyIntention(it)
         }
         if (validMarriageIntentions.isNotEmpty()) {
-            val currentPrefs = next.datingPreferences
-            val currentInt = currentPrefs.datingIntentions.selectedValues
-            val mergedInt = (currentInt + validMarriageIntentions).distinct().take(6)
             next = next.copy(
-                acceptedMarriageIntentions = (next.acceptedMarriageIntentions + validMarriageIntentions).distinct(),
-                datingPreferences = currentPrefs.withCategoryUpdated(
-                    category = DatingPreferenceCategory.MARRIAGE_INTENTIONS,
-                    selectedValues = mergedInt,
-                    dealbreaker = currentPrefs.datingIntentions.dealbreaker
-                )
+                acceptedMarriageIntentions = (next.acceptedMarriageIntentions + validMarriageIntentions).distinct()
             )
         }
 

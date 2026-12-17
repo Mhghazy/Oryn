@@ -29,11 +29,13 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 data class FakePoolSeedResult(
     val totalCount: Int,
@@ -113,11 +115,10 @@ class OrynRepository(
         val path = "profiles"
         db.collection("profiles")
             .whereEqualTo("discoverable", true)
-            .limit(250)
+            .limit(1500)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(DiscoveryProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    .filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
             }
             .logFirestoreErrors(userId, OperationType.LIST, path)
             .collect { emit(it) }
@@ -149,10 +150,7 @@ class OrynRepository(
                     .await()
                 snap.toObjects(DiscoveryProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     .forEach { profile ->
-                        val isSynOrDemo = profile.isSynthetic ||
-                            profile.userId.startsWith("syn_") ||
-                            profile.userId.startsWith("demo_")
-                        if (profile.userId.isNotBlank() && !isSynOrDemo) {
+                        if (profile.userId.isNotBlank()) {
                             collected[profile.userId] = profile
                         }
                     }
@@ -270,6 +268,8 @@ class OrynRepository(
                     neighborhoodName = defaultNeighborhood,
                     locationUpdatedAt = nowMs,
                     locationExpiresAt = expiresAtMs,
+                    minAge = (signUpDraft?.minAge ?: 25L).coerceIn(18L, 99L),
+                    maxAge = (signUpDraft?.maxAge ?: 38L).coerceIn((signUpDraft?.minAge ?: 25L).coerceIn(18L, 99L), 99L),
                     datingPreferences = signUpDraft?.datingPreferences ?: DatingPreferences(),
                     covenantAccepted = resolvedCovenantAccepted,
                     onboardingComplete = false
@@ -349,11 +349,17 @@ class OrynRepository(
         }
     }
 
-    suspend fun seedFakePoolUsersToFirestore(): Result<FakePoolSeedResult> {
+    suspend fun seedFakePoolUsersToFirestore(
+        regenerateRandom: Boolean = false,
+        randomSeed: Long = System.currentTimeMillis(),
+        onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> }
+    ): Result<FakePoolSeedResult> {
         val path = "profiles"
         return try {
             val uid = requireUserId()
-            val records = OrynFakePoolSeedData.allSeedableAppPoolRecords()
+            val records = withContext(Dispatchers.Default) {
+                OrynFakePoolSeedData.allSeedableAppPoolRecords(seed = randomSeed)
+            }
             val query = db.collection("profiles").whereEqualTo("discoverable", true)
             val existingSnap = try {
                 query.get(Source.SERVER).await()
@@ -362,11 +368,21 @@ class OrynRepository(
             } catch (_: Exception) {
                 query.get().await()
             }
-            val existingIds = existingSnap.documents.map { it.id }.toSet()
-            val syntheticExistingCount = records.count { it.profile.userId in existingIds }
-            val missing = records.filter { it.profile.userId !in existingIds }
+            val existingCreatedByUid = existingSnap.documents.associate { doc ->
+                doc.id to (doc.getString("createdByUid").orEmpty())
+            }
+            val syntheticExistingCount = records.count { it.profile.userId in existingCreatedByUid }
 
-            if (missing.isEmpty()) {
+            val toWrite = if (regenerateRandom) {
+                records.filter { rec ->
+                    val existingOwner = existingCreatedByUid[rec.profile.userId]
+                    existingOwner == null || existingOwner == uid
+                }
+            } else {
+                records.filter { it.profile.userId !in existingCreatedByUid }
+            }
+
+            if (toWrite.isEmpty()) {
                 return Result.success(
                     FakePoolSeedResult(
                         totalCount = records.size,
@@ -377,31 +393,52 @@ class OrynRepository(
             }
 
             var seededNow = 0
-            var alreadyPresent = syntheticExistingCount
+            var alreadyPresent = if (regenerateRandom) {
+                records.count { rec ->
+                    val owner = existingCreatedByUid[rec.profile.userId]
+                    owner != null && owner != uid
+                }
+            } else {
+                syntheticExistingCount
+            }
             var failedNow = 0
+            var processedCount = alreadyPresent
             var firstError: Exception? = null
+            onProgress(processedCount, records.size)
 
-            missing.chunked(20).forEach { chunk ->
+            toWrite.chunked(50).forEach { chunk ->
                 try {
                     val batch = db.batch()
                     chunk.forEach { rec ->
                         val docRef = db.collection("profiles").document(rec.profile.userId)
-                        batch.set(docRef, rec.toFirestoreMap(createdByUid = uid))
+                        if (rec.profile.userId in existingCreatedByUid) {
+                            batch.update(docRef, rec.toFirestoreUpdateMap())
+                        } else {
+                            batch.set(docRef, rec.toFirestoreMap(createdByUid = uid))
+                        }
                     }
                     batch.commit().await()
                     seededNow += chunk.size
+                    processedCount += chunk.size
+                    onProgress(processedCount.coerceAtMost(records.size), records.size)
                 } catch (batchEx: CancellationException) {
                     throw batchEx
                 } catch (batchEx: Exception) {
                     if (firstError == null) firstError = batchEx
                     handleFirestoreError(batchEx, OperationType.WRITE, path)
-                    // Fallback per-document so a single pre-existing doc never blocks the remaining writes
+                    // Fallback per-document so a single doc mismatch never blocks remaining writes
                     chunk.forEach { rec ->
                         val docRef = db.collection("profiles").document(rec.profile.userId)
                         try {
                             val snap = docRef.get().await()
                             if (snap.exists()) {
-                                alreadyPresent += 1
+                                val owner = snap.getString("createdByUid").orEmpty()
+                                if (regenerateRandom && owner == uid) {
+                                    docRef.update(rec.toFirestoreUpdateMap()).await()
+                                    seededNow += 1
+                                } else {
+                                    alreadyPresent += 1
+                                }
                             } else {
                                 docRef.set(rec.toFirestoreMap(createdByUid = uid)).await()
                                 seededNow += 1
@@ -412,8 +449,11 @@ class OrynRepository(
                             failedNow += 1
                             if (firstError == null) firstError = docEx
                             handleFirestoreError(docEx, OperationType.CREATE, docRef.path)
+                        } finally {
+                            processedCount += 1
                         }
                     }
+                    onProgress(processedCount.coerceAtMost(records.size), records.size)
                 }
             }
 
@@ -794,18 +834,27 @@ class OrynRepository(
         }
     }
 
-    suspend fun saveDatingPreferences(datingPreferences: DatingPreferences): Result<Unit> {
+    suspend fun saveDatingPreferences(
+        datingPreferences: DatingPreferences,
+        minAge: Long? = null,
+        maxAge: Long? = null
+    ): Result<Unit> {
         var currentPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val userRef = db.collection("users").document(uid)
             currentPath = userRef.path
-            userRef.update(
-                mapOf(
-                    "datingPreferences" to datingPreferences.toFirestoreMap(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val payload = mutableMapOf<String, Any>(
+                "datingPreferences" to datingPreferences.toFirestoreMap(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (minAge != null && maxAge != null) {
+                val safeMin = minAge.coerceIn(18L, 99L)
+                val safeMax = maxAge.coerceIn(safeMin, 99L)
+                payload["minAge"] = safeMin
+                payload["maxAge"] = safeMax
+            }
+            userRef.update(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

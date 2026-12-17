@@ -78,15 +78,22 @@ fun DatingPreferencesSummaryCard(
     preferences: DatingPreferences,
     onOpenPreferences: () -> Unit,
     modifier: Modifier = Modifier,
-    testTag: String = "open_dating_preferences_button"
+    testTag: String = "open_dating_preferences_button",
+    minAge: Long? = null,
+    maxAge: Long? = null
 ) {
-    val activeSummary = remember(preferences) {
-        val activeLabels = DatingPreferenceCategory.entries.mapNotNull { cat ->
-            val summary = preferences.summaryFor(cat)
-            if (summary != "Open to all") "${cat.title}: $summary" else null
+    val activeSummary = remember(preferences, minAge, maxAge) {
+        val activeLabels = buildList {
+            if (minAge != null && maxAge != null) {
+                add("Age: $minAge–$maxAge yrs")
+            }
+            DatingPreferenceCategory.entries.forEach { cat ->
+                val summary = preferences.summaryFor(cat)
+                if (summary != "No Preference") add("${cat.title}: $summary")
+            }
         }
         if (activeLabels.isEmpty()) {
-            "Height, marriage intention, family, lifestyle & education • Open to all"
+            "Age, height, hijab, ethnicity, family, lifestyle & education • No Preference"
         } else {
             activeLabels.take(2).joinToString(" • ") +
                 if (activeLabels.size > 2) " (+${activeLabels.size - 2} more)" else ""
@@ -183,9 +190,16 @@ fun DatingPreferencesModalSheet(
     initialPreferences: DatingPreferences,
     isSaving: Boolean = false,
     onDismiss: () -> Unit,
-    onSavePreferences: (DatingPreferences) -> Unit
+    initialMinAge: Long = 25L,
+    initialMaxAge: Long = 38L,
+    showAgeWindow: Boolean = true,
+    onSavePreferencesWithAge: ((DatingPreferences, Long, Long) -> Unit)? = null,
+    onSavePreferences: (DatingPreferences) -> Unit = {}
 ) {
     var draftPreferences by remember(initialPreferences) { mutableStateOf(initialPreferences) }
+    var draftMinAge by remember(initialMinAge) { mutableFloatStateOf(initialMinAge.toFloat().coerceIn(18f, 75f)) }
+    var draftMaxAge by remember(initialMaxAge) { mutableFloatStateOf(initialMaxAge.toFloat().coerceIn(draftMinAge, 75f)) }
+    var editingAgeWindow by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<DatingPreferenceCategory?>(null) }
 
     ModalBottomSheet(
@@ -238,9 +252,15 @@ fun DatingPreferencesModalSheet(
                     )
                 }
 
-                if (draftPreferences.configuredCount() > 0) {
+                val canReset = draftPreferences.configuredCount() > 0 ||
+                    (showAgeWindow && (draftMinAge.roundToInt() != 25 || draftMaxAge.roundToInt() != 38))
+                if (canReset) {
                     TextButton(
-                        onClick = { draftPreferences = DatingPreferences() },
+                        onClick = {
+                            draftPreferences = DatingPreferences()
+                            draftMinAge = 25f
+                            draftMaxAge = 38f
+                        },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("dating_preferences_reset_button")
@@ -258,12 +278,23 @@ fun DatingPreferencesModalSheet(
 
             HorizontalDivider(color = OrynOutline.copy(alpha = 0.75f))
 
-            // 10 clean divided preference rows matching reference screenshot
+            // Clean divided preference rows
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
+                if (showAgeWindow) {
+                    PreferredAgeWindowRow(
+                        minAge = draftMinAge.roundToInt(),
+                        maxAge = draftMaxAge.roundToInt(),
+                        onOpenEditor = { editingAgeWindow = true }
+                    )
+                    HorizontalDivider(
+                        color = OrynOutline.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                }
                 DatingPreferenceCategory.entries.forEachIndexed { index, category ->
                     val summary = draftPreferences.summaryFor(category)
                     val isDealbreaker = draftPreferences.isDealbreaker(category)
@@ -294,7 +325,11 @@ fun DatingPreferencesModalSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = draftPreferences.compactSummaryLabel(),
+                    text = if (showAgeWindow) {
+                        "Age ${draftMinAge.roundToInt()}–${draftMaxAge.roundToInt()} yrs • ${draftPreferences.compactSummaryLabel()}"
+                    } else {
+                        draftPreferences.compactSummaryLabel()
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = OrynUmber
                 )
@@ -303,7 +338,13 @@ fun DatingPreferencesModalSheet(
                     isLoading = isSaving,
                     leadingIcon = Icons.Filled.Check,
                     onClick = {
-                        onSavePreferences(draftPreferences)
+                        val savedMin = draftMinAge.roundToInt().toLong().coerceIn(18L, 99L)
+                        val savedMax = draftMaxAge.roundToInt().toLong().coerceIn(savedMin, 99L)
+                        if (onSavePreferencesWithAge != null) {
+                            onSavePreferencesWithAge(draftPreferences, savedMin, savedMax)
+                        } else {
+                            onSavePreferences(draftPreferences)
+                        }
                         onDismiss()
                     },
                     modifier = Modifier
@@ -314,15 +355,28 @@ fun DatingPreferencesModalSheet(
         }
     }
 
+    if (editingAgeWindow) {
+        AgeWindowPreferencePickerSheet(
+            initialMinAge = draftMinAge,
+            initialMaxAge = draftMaxAge,
+            onDismiss = { editingAgeWindow = false },
+            onApply = { minA, maxA ->
+                draftMinAge = minA
+                draftMaxAge = maxA
+                editingAgeWindow = false
+            }
+        )
+    }
+
     val activeCategory = editingCategory
     if (activeCategory != null) {
         if (activeCategory == DatingPreferenceCategory.HEIGHT) {
             HeightPreferencePickerSheet(
                 preferences = draftPreferences,
                 onDismiss = { editingCategory = null },
-                onApply = { openToAll, minCm, maxCm, dealbreaker ->
+                onApply = { noPreference, minCm, maxCm, dealbreaker ->
                     draftPreferences = draftPreferences.withHeightUpdated(
-                        openToAll = openToAll,
+                        openToAll = noPreference,
                         minCm = minCm,
                         maxCm = maxCm,
                         dealbreaker = dealbreaker
@@ -358,7 +412,7 @@ private fun DatingPreferenceRow(
     onOpenEditor: () -> Unit,
     onToggleDealbreaker: () -> Unit
 ) {
-    val isCustomized = summary != "Open to all"
+    val isCustomized = summary != "No Preference"
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -429,14 +483,192 @@ private fun DatingPreferenceRow(
     }
 }
 
+@Composable
+private fun PreferredAgeWindowRow(
+    minAge: Int,
+    maxAge: Int,
+    onOpenEditor: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenEditor)
+            .minimumInteractiveComponentSize()
+            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp)
+            .testTag("dating_pref_row_age_window"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        ) {
+            Text(
+                text = "Preferred Age Window",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp
+                ),
+                color = OrynInk
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "$minAge – $maxAge yrs",
+                style = MaterialTheme.typography.bodyMedium,
+                color = OrynTerracotta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = OrynTerracottaSoft,
+            border = BorderStroke(1.dp, OrynTerracotta.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "Required",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = OrynTerracotta
+                )
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = "Preferred Age Window is strictly enforced",
+                    tint = OrynTerracotta,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgeWindowPreferencePickerSheet(
+    initialMinAge: Float,
+    initialMaxAge: Float,
+    onDismiss: () -> Unit,
+    onApply: (minAge: Float, maxAge: Float) -> Unit
+) {
+    var minSlider by remember(initialMinAge) { mutableFloatStateOf(initialMinAge.coerceIn(18f, 75f)) }
+    var maxSlider by remember(initialMaxAge) { mutableFloatStateOf(initialMaxAge.coerceIn(minSlider, 75f)) }
+
+    val minYears = minSlider.roundToInt().coerceIn(18, 75)
+    val maxYears = maxSlider.roundToInt().coerceIn(minYears, 75)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = OrynCream
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Preferred Age Window",
+                style = MaterialTheme.typography.headlineSmall,
+                color = OrynInk
+            )
+            Text(
+                text = "Choose your preferred partner age range.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OrynLinen,
+                border = BorderStroke(1.dp, OrynOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Preferred range", style = MaterialTheme.typography.labelLarge, color = OrynInk)
+                        Text(
+                            text = "$minYears – $maxYears yrs",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = OrynTerracotta
+                        )
+                    }
+                    RangeSlider(
+                        value = minSlider..maxSlider,
+                        onValueChange = { range ->
+                            minSlider = range.start
+                            maxSlider = range.endInclusive
+                        },
+                        valueRange = 18f..75f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = OrynEspresso,
+                            activeTrackColor = OrynTerracotta,
+                            inactiveTrackColor = OrynSand
+                        )
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OrynTerracottaSoft,
+                border = BorderStroke(1.dp, OrynTerracotta.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = OrynTerracotta,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Strictly enforced during matchmaking discovery.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OrynInk
+                    )
+                }
+            }
+
+            OrynPrimaryButton(
+                text = "Done",
+                leadingIcon = Icons.Filled.Check,
+                onClick = { onApply(minYears.toFloat(), maxYears.toFloat()) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("age_window_pref_done_button")
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HeightPreferencePickerSheet(
     preferences: DatingPreferences,
     onDismiss: () -> Unit,
-    onApply: (openToAll: Boolean, minCm: Int, maxCm: Int, dealbreaker: Boolean) -> Unit
+    onApply: (noPreference: Boolean, minCm: Int, maxCm: Int, dealbreaker: Boolean) -> Unit
 ) {
-    var openToAll by remember(preferences) { mutableStateOf(preferences.heightOpenToAll) }
+    var noPreference by remember(preferences) { mutableStateOf(preferences.heightOpenToAll) }
     var minSlider by remember(preferences) { mutableFloatStateOf(preferences.heightMinCm.toFloat()) }
     var maxSlider by remember(preferences) { mutableFloatStateOf(preferences.heightMaxCm.toFloat()) }
     var dealbreaker by remember(preferences) { mutableStateOf(preferences.heightDealbreaker) }
@@ -465,7 +697,7 @@ private fun HeightPreferencePickerSheet(
                 color = OrynInk
             )
             Text(
-                text = "Select a height window or stay open to everyone.",
+                text = "Select a height range or toggle No Preference.",
                 style = MaterialTheme.typography.bodySmall,
                 color = OrynUmber
             )
@@ -483,18 +715,18 @@ private fun HeightPreferencePickerSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Open to all", style = MaterialTheme.typography.titleSmall, color = OrynInk)
+                        Text("No Preference", style = MaterialTheme.typography.titleSmall, color = OrynInk)
                         Text("Do not filter matches by height", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
                     }
                     Switch(
-                        checked = openToAll,
-                        onCheckedChange = { openToAll = it },
+                        checked = noPreference,
+                        onCheckedChange = { noPreference = it },
                         colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
                     )
                 }
             }
 
-            if (!openToAll) {
+            if (!noPreference) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = OrynLinen,
@@ -541,7 +773,7 @@ private fun HeightPreferencePickerSheet(
             OrynPrimaryButton(
                 text = "Done",
                 leadingIcon = Icons.Filled.Check,
-                onClick = { onApply(openToAll, minCm, maxCm, dealbreaker) },
+                onClick = { onApply(noPreference, minCm, maxCm, dealbreaker) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("height_pref_done_button")
@@ -560,7 +792,9 @@ private fun CategoryPreferencePickerSheet(
     onDismiss: () -> Unit,
     onApply: (selectedValues: List<String>, dealbreaker: Boolean) -> Unit
 ) {
-    var selectedValues by remember(category, initialSelected) { mutableStateOf(initialSelected) }
+    var selectedValues by remember(category, initialSelected) {
+        mutableStateOf(if (category.singleSelect) initialSelected.take(1) else initialSelected)
+    }
     var dealbreaker by remember(category, initialDealbreaker) { mutableStateOf(initialDealbreaker) }
 
     ModalBottomSheet(
@@ -571,6 +805,8 @@ private fun CategoryPreferencePickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -591,12 +827,6 @@ private fun CategoryPreferencePickerSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                OrynSelectableChip(
-                    label = "Open to all",
-                    selected = selectedValues.isEmpty(),
-                    onClick = { selectedValues = emptyList() },
-                    modifier = Modifier.testTag("pref_option_open_to_all_${category.key}")
-                )
                 category.options.forEach { option ->
                     val isSelected = option in selectedValues
                     OrynSelectableChip(
@@ -605,8 +835,14 @@ private fun CategoryPreferencePickerSheet(
                         onClick = {
                             selectedValues = if (isSelected) {
                                 selectedValues - option
+                            } else if (category.singleSelect) {
+                                listOf(option)
+                            } else if (option.equals(DatingPreferences.OPEN_TO_ALL_OPTION, ignoreCase = true)) {
+                                listOf(DatingPreferences.OPEN_TO_ALL_OPTION)
                             } else {
-                                selectedValues + option
+                                selectedValues.filterNot {
+                                    it.equals(DatingPreferences.OPEN_TO_ALL_OPTION, ignoreCase = true)
+                                } + option
                             }
                         },
                         modifier = Modifier.testTag("pref_option_${category.key}_${option.lowercase().replace(' ', '_')}")
@@ -731,7 +967,7 @@ fun CandidateDatingPreferencesCard(
         DatingPreferenceCategory.entries.mapNotNull { category ->
             val summary = prefs.summaryFor(category)
             val isDealbreaker = prefs.isDealbreaker(category)
-            if (summary != "Open to all" || isDealbreaker) {
+            if (summary != "No Preference" || isDealbreaker) {
                 Triple(category, summary, isDealbreaker)
             } else {
                 null

@@ -47,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -183,12 +185,17 @@ fun WelcomeScreen(
                         .padding(horizontal = 20.dp, vertical = 22.dp)
                 ) {
                     // Pulsing warm sand circle
+                    val density = LocalDensity.current
+                    val circleOffsetY = with(density) { (-12).dp.toPx() }
                     Box(
                         modifier = Modifier
                             .size(196.dp)
                             .align(Alignment.Center)
-                            .offset(y = (-12).dp)
-                            .scale(pulseScale)
+                            .graphicsLayer {
+                                translationY = circleOffsetY
+                                scaleX = pulseScale
+                                scaleY = pulseScale
+                            }
                             .background(OrynSand.copy(alpha = 0.62f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -219,7 +226,7 @@ fun WelcomeScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = 12.dp, top = 16.dp)
-                            .offset(y = faithFloatY.dp)
+                            .graphicsLayer { translationY = faithFloatY * density.density }
                     )
 
                     // Floating pill: Life
@@ -228,7 +235,7 @@ fun WelcomeScreen(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = 16.dp, top = 8.dp)
-                            .offset(y = lifeFloatY.dp)
+                            .graphicsLayer { translationY = lifeFloatY * density.density }
                     )
 
                     // Floating pill: Connection
@@ -237,7 +244,7 @@ fun WelcomeScreen(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = 2.dp, top = 66.dp)
-                            .offset(y = connectionFloatY.dp)
+                            .graphicsLayer { translationY = connectionFloatY * density.density }
                     )
 
                     // Caption at bottom of hero card

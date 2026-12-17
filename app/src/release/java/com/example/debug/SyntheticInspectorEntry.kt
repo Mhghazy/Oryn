@@ -18,6 +18,10 @@ object SyntheticInspectorEntry {
     fun InspectorModal(
         seekerAccount: UserAccount,
         seekerProfile: DiscoveryProfile,
+        isLiveSession: Boolean = false,
+        isSyncingFakePool: Boolean = false,
+        syncProgress: Pair<Int, Int>? = null,
+        onGenerate1000PoolToFirestore: (Boolean) -> Unit = {},
         onDismiss: () -> Unit
     ) = Unit
 }

@@ -33,6 +33,7 @@ import com.example.domain.location.LocationUpdateThrottle
 import com.example.domain.matching.RankedDiscoveryItem
 import com.example.domain.matching.ontology.CanonicalResolutionResult
 import com.example.domain.matching.ontology.ConceptCategory
+import com.example.domain.matching.ontology.ReligiousOntologyRegistry
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ConnectionLike
 import com.example.domain.model.DateVenue
@@ -173,7 +174,9 @@ class OrynViewModel(
     private val _localLikes = MutableStateFlow<List<ConnectionLike>>(emptyList())
     private val _localMatches = MutableStateFlow<List<MatchThread>>(emptyList())
     private val _localMessagesByMatch = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
-    private val _localCandidates = MutableStateFlow(OrynDemoSeedData.allDemoCandidates())
+    private val _localCandidates = MutableStateFlow(
+        if (isLocalSession) OrynDemoSeedData.allDemoCandidates() else emptyList()
+    )
 
     private val _idTelemetry = MutableStateFlow(IdVerificationTelemetry())
     val idTelemetry: StateFlow<IdVerificationTelemetry> = _idTelemetry.asStateFlow()
@@ -201,6 +204,9 @@ class OrynViewModel(
         if (partnerUid.isBlank()) return null
         return discoveredProfilesCache[partnerUid]
             ?: (if (isLocalSession) virtualProfilesById[partnerUid] else null)
+            ?: (if (isLocalSession && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+                SyntheticDiscoverBridge.random1000DiscoverProfiles().firstOrNull { it.userId == partnerUid }
+            } else null)
             ?: (discoverBundleState.value as? UiState.Success)?.data?.candidates?.firstOrNull { it.userId == partnerUid }
     }
 
@@ -244,30 +250,38 @@ class OrynViewModel(
         }.toUiStateFlow("Unable to load mindful connections")
 
     private val _includeSyntheticPool = MutableStateFlow(
-        isLocalSession && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+        BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
     )
     private val _virtualPerspective = MutableStateFlow(VirtualDiscoverPerspective.ACTIVE_PROFILE)
     private val _worldwideDiscoveryOverride = MutableStateFlow(false)
     private val _lastFakePoolSyncError = MutableStateFlow<String?>(null)
+    private val _localRandomPoolRevision = MutableStateFlow(0)
 
     private val discoverDebugControls = combine(
         _includeSyntheticPool,
         _virtualPerspective,
         _worldwideDiscoveryOverride,
-        _lastFakePoolSyncError
-    ) { includeSyn, perspective, worldwide, syncErr ->
-        arrayOf<Any?>(includeSyn, perspective, worldwide, syncErr)
+        _lastFakePoolSyncError,
+        _localRandomPoolRevision
+    ) { includeSyn, perspective, worldwide, syncErr, revision ->
+        arrayOf<Any?>(includeSyn, perspective, worldwide, syncErr, revision)
     }
 
     private val _discoverHistory = MutableStateFlow<List<String>>(emptyList())
     val discoverHistory: StateFlow<List<String>> = _discoverHistory.asStateFlow()
 
     fun setIncludeSyntheticPool(enabled: Boolean) {
-        if (!isLocalSession) {
-            _includeSyntheticPool.value = false
-            return
-        }
         _includeSyntheticPool.value = enabled && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE
+    }
+
+    fun regenerateLocalDemoRandomPool() {
+        if (!isLocalSession || !BuildConfig.DEBUG || !SyntheticDiscoverBridge.IS_AVAILABLE) return
+        SyntheticDiscoverBridge.regenerateRandom1000Profiles()
+        _discoverHistory.value = emptyList()
+        OrynCompatibilityEngine.invalidateAllCachedScores()
+        _includeSyntheticPool.value = true
+        _localRandomPoolRevision.value = _localRandomPoolRevision.value + 1
+        _bannerMessage.value = "Generated fresh 1,000 random demo users"
     }
 
     fun selectVirtualPerspective(perspective: VirtualDiscoverPerspective) {
@@ -292,7 +306,7 @@ class OrynViewModel(
     }
 
     private val seedableAppPoolIds: Set<String> by lazy {
-        OrynFakePoolSeedData.allSeedableAppPoolRecords().map { it.profile.userId }.toSet()
+        OrynFakePoolSeedData.randomPoolIds
     }
 
     private val _viewportSpatialProfiles = MutableStateFlow<List<DiscoveryProfile>>(emptyList())
@@ -307,24 +321,26 @@ class OrynViewModel(
                 repository.observeDiscoverableProfiles(initialUserId),
                 _viewportSpatialProfiles
             ) { live, spatial ->
-                val cleanLive = (live + spatial)
-                    .filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
-                    .distinctBy { it.userId }
-                cleanLive to 0
+                val merged = (live + spatial).distinctBy { it.userId }
+                val synCount = merged.count {
+                    it.userId in seedableAppPoolIds || it.isSynthetic || OrynFakePoolSeedData.isFakePoolUser(it.userId)
+                }
+                merged to synCount
             }
         }
 
     private val aiCandidatePoolState: StateFlow<List<DiscoveryProfile>> = combine(
         rawDiscoverableProfilesWithRemoteCount,
-        _includeSyntheticPool
-    ) { profilesPair, includeSyn ->
+        _includeSyntheticPool,
+        _localRandomPoolRevision
+    ) { profilesPair, includeSyn, _ ->
         val profiles = profilesPair.first
         if (!isLocalSession) {
             profiles.filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
                 .distinctBy { it.userId }
         } else {
             val localFallbackSynthetic = if (includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
-                SyntheticDiscoverBridge.syntheticDiscoverProfiles()
+                SyntheticDiscoverBridge.random1000DiscoverProfiles()
             } else {
                 emptyList()
             }
@@ -421,18 +437,18 @@ class OrynViewModel(
                 }
 
                 val localFallbackSynthetic = if (isLocalSession && includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
-                    SyntheticDiscoverBridge.syntheticDiscoverProfiles()
+                    SyntheticDiscoverBridge.random1000DiscoverProfiles()
                 } else {
                     emptyList()
                 }
-                val visibleFirestoreProfiles = if (!isLocalSession) {
-                    profiles.filterNot { it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_") }
-                } else if (includeSyn) {
+                val visibleFirestoreProfiles = if (includeSyn) {
                     profiles
                 } else {
-                    profiles.filterNot { OrynFakePoolSeedData.isFakePoolUser(it.userId) }
+                    profiles.filterNot {
+                        it.isSynthetic || it.userId.startsWith("syn_") || it.userId.startsWith("demo_")
+                    }
                 }
-                val firestoreSyntheticCount = 0
+                val firestoreSyntheticCount = remoteSyncedPoolCount
                 val mergedPool = (visibleFirestoreProfiles + localFallbackSynthetic).distinctBy { it.userId }
                 val rankedDetailed = OrynCompatibilityEngine.filterAndRankDetailed(
                     account = account,
@@ -450,7 +466,7 @@ class OrynViewModel(
                         account = account,
                         myProfile = myProfile,
                         perspective = perspective,
-                        includeSyntheticPool = isLocalSession && includeSyn && SyntheticDiscoverBridge.IS_AVAILABLE,
+                        includeSyntheticPool = includeSyn && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE,
                         worldwideDiscoveryOverride = worldwideOverride,
                         totalPoolCount = mergedPool.size,
                         syntheticMatchCount = syntheticMatchCount,
@@ -514,6 +530,9 @@ class OrynViewModel(
 
     private val _isSyncingFakePool = MutableStateFlow(false)
     val isSyncingFakePool: StateFlow<Boolean> = _isSyncingFakePool.asStateFlow()
+
+    private val _fakePoolSyncProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val fakePoolSyncProgress: StateFlow<Pair<Int, Int>?> = _fakePoolSyncProgress.asStateFlow()
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
@@ -603,6 +622,9 @@ class OrynViewModel(
     private var countdownJob: Job? = null
 
     init {
+        viewModelScope.launch(Dispatchers.Default) {
+            ReligiousOntologyRegistry.defaultRegistry
+        }
         if (isLocalSession) {
             seedLocalSession(initialDemoPersona ?: DemoPersona.CUSTOM, signUpDraft)
         } else {
@@ -695,6 +717,12 @@ class OrynViewModel(
                 _bannerMessage.value = detail
             }
             _isInitializingAccount.value = false
+            if (initRes.isSuccess && BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+                syncFakePoolToFirestoreInternal(
+                    announceIfAlreadySynced = false,
+                    regenerateRandom = false
+                )
+            }
         }
     }
 
@@ -780,6 +808,8 @@ class OrynViewModel(
                 longitude = seededCoords.second,
                 cityName = seededCity,
                 neighborhoodName = seededCoords.third,
+                minAge = (draft?.minAge ?: 25L).coerceIn(18L, 99L),
+                maxAge = (draft?.maxAge ?: 38L).coerceIn((draft?.minAge ?: 25L).coerceIn(18L, 99L), 99L),
                 datingPreferences = draft?.datingPreferences ?: DatingPreferences(),
                 onboardingComplete = false
             )
@@ -816,17 +846,24 @@ class OrynViewModel(
         _bannerActionMatchId.value = null
     }
 
-    fun syncFakePoolToFirestoreNow() {
+    fun syncFakePoolToFirestoreNow(regenerateRandom: Boolean = false) {
         if (isLocalSession || _isSyncingFakePool.value) return
         viewModelScope.launch {
-            syncFakePoolToFirestoreInternal(announceIfAlreadySynced = true)
+            syncFakePoolToFirestoreInternal(
+                announceIfAlreadySynced = true,
+                regenerateRandom = regenerateRandom
+            )
         }
     }
 
-    private suspend fun syncFakePoolToFirestoreInternal(announceIfAlreadySynced: Boolean) {
+    private suspend fun syncFakePoolToFirestoreInternal(
+        announceIfAlreadySynced: Boolean,
+        regenerateRandom: Boolean = false
+    ) {
         if (isLocalSession) return
         _isSyncingFakePool.value = true
         _lastFakePoolSyncError.value = null
+        _fakePoolSyncProgress.value = 0 to OrynFakePoolSeedData.RANDOM_POOL_SIZE
         try {
             if ((accountState.value as? UiState.Success)?.data == null) {
                 repository.ensureAccountInitialized(
@@ -836,17 +873,26 @@ class OrynViewModel(
                     initialSignUpDraft
                 )
             }
-            repository.seedFakePoolUsersToFirestore()
+            repository.seedFakePoolUsersToFirestore(
+                regenerateRandom = regenerateRandom,
+                onProgress = { done, total ->
+                    _fakePoolSyncProgress.value = done to total
+                }
+            )
                 .onSuccess { res ->
+                    if (BuildConfig.DEBUG && SyntheticDiscoverBridge.IS_AVAILABLE) {
+                        _includeSyntheticPool.value = true
+                    }
                     if (!res.lastError.isNullOrBlank() && res.failedCount > 0) {
                         _lastFakePoolSyncError.value = "Seeded ${res.seededCount}, failed ${res.failedCount}: ${res.lastError}"
-                        _bannerMessage.value = "Synced ${res.seededCount}, failed ${res.failedCount}: ${res.lastError}"
+                        _bannerMessage.value = "Generated ${res.seededCount}, failed ${res.failedCount}: ${res.lastError}"
                     } else if (res.seededCount > 0) {
                         _lastFakePoolSyncError.value = null
-                        _bannerMessage.value = "Synced ${res.seededCount} app users to Firebase Firestore (${res.seededCount + res.alreadyPresentCount}/${res.totalCount})"
+                        val verb = if (regenerateRandom) "Regenerated" else "Generated"
+                        _bannerMessage.value = "$verb ${res.seededCount} random users in Firestore /profiles (${res.seededCount + res.alreadyPresentCount}/${res.totalCount})"
                     } else if (announceIfAlreadySynced) {
                         _lastFakePoolSyncError.value = null
-                        _bannerMessage.value = "All ${res.alreadyPresentCount}/${res.totalCount} app users are already synced in Cloud Firestore"
+                        _bannerMessage.value = "All ${res.alreadyPresentCount}/${res.totalCount} random pool users are synced in Firestore /profiles"
                     }
                 }
                 .onFailure { err ->
@@ -856,6 +902,7 @@ class OrynViewModel(
                 }
         } finally {
             _isSyncingFakePool.value = false
+            _fakePoolSyncProgress.value = null
         }
     }
 
@@ -1489,11 +1536,21 @@ class OrynViewModel(
 
     fun updateDatingPreferences(
         datingPreferences: DatingPreferences,
-        bannerFeedback: String? = "Dating preferences saved"
+        bannerFeedback: String? = "Dating preferences saved",
+        minAge: Long? = null,
+        maxAge: Long? = null
     ) {
         OrynCompatibilityEngine.invalidateScoresForUser(currentUserId)
+        val safeMin = minAge?.coerceIn(18L, 99L)
+        val safeMax = if (safeMin != null && maxAge != null) maxAge.coerceIn(safeMin, 99L) else null
         if (isLocalSession) {
-            _localAccount.update { it?.copy(datingPreferences = datingPreferences) }
+            _localAccount.update { current ->
+                current?.copy(
+                    datingPreferences = datingPreferences,
+                    minAge = safeMin ?: current.minAge,
+                    maxAge = safeMax ?: current.maxAge
+                )
+            }
             if (!bannerFeedback.isNullOrBlank()) {
                 _bannerMessage.value = bannerFeedback
             }
@@ -1501,7 +1558,7 @@ class OrynViewModel(
         }
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.saveDatingPreferences(datingPreferences)
+            val res = repository.saveDatingPreferences(datingPreferences, safeMin, safeMax)
             _isSaving.value = false
             res.onSuccess {
                 if (!bannerFeedback.isNullOrBlank()) {

@@ -9,14 +9,9 @@ enum class DatingPreferenceCategory(
     val key: String,
     val title: String,
     val subtitleHint: String,
-    val options: List<String>
+    val options: List<String>,
+    val singleSelect: Boolean = false
 ) {
-    MARRIAGE_INTENTIONS(
-        key = "datingIntentions",
-        title = "Marriage Intention",
-        subtitleHint = "Choose preferred marriage timelines & readiness",
-        options = OrynFaithCatalog.marriageIntentionOptions
-    ),
     HIJAB_PREFERENCE(
         key = "preferredHijabStatus",
         title = "Hijab Preference",
@@ -44,10 +39,10 @@ enum class DatingPreferenceCategory(
         subtitleHint = "Future family aspirations",
         options = listOf(
             "Want children",
-            "Open to children",
             "Don't want children",
             "Not sure yet"
-        )
+        ),
+        singleSelect = true
     ),
     HEIGHT(
         key = "height",
@@ -59,13 +54,15 @@ enum class DatingPreferenceCategory(
         key = "smoking",
         title = "Smoking",
         subtitleHint = "Cigarette & tobacco preference",
-        options = listOf("No", "Sometimes", "Yes")
+        options = listOf("No", "Sometimes", "Yes"),
+        singleSelect = true
     ),
     DRINKING(
         key = "drinking",
         title = "Drinking",
         subtitleHint = "Alcohol preference",
-        options = listOf("No", "Sometimes", "Yes")
+        options = listOf("No", "Sometimes", "Yes"),
+        singleSelect = true
     ),
     EDUCATION(
         key = "education",
@@ -76,13 +73,24 @@ enum class DatingPreferenceCategory(
             "Undergrad",
             "Postgrad"
         )
+    ),
+    ETHNICITY(
+        key = "ethnicity",
+        title = "Ethnicity",
+        subtitleHint = "Preferred partner ethnicity (multi-select)",
+        options = listOf(
+            "White",
+            "Black",
+            "Arab & North African",
+            "Asian",
+            "Indian",
+            "Latino",
+            "Mixed",
+            "Other",
+            "Open to all"
+        ),
+        singleSelect = false
     );
-
-    companion object {
-        // Alias preserved for existing callers referencing DATING_INTENTIONS
-        val DATING_INTENTIONS: DatingPreferenceCategory
-            get() = MARRIAGE_INTENTIONS
-    }
 }
 
 @Keep
@@ -111,7 +119,6 @@ data class DatingPreferences(
     val heightMinCm: Int = DEFAULT_MIN_HEIGHT_CM,
     val heightMaxCm: Int = DEFAULT_MAX_HEIGHT_CM,
     val heightDealbreaker: Boolean = false,
-    val datingIntentions: PreferenceCategoryFilter = PreferenceCategoryFilter(),
     val preferredHijabStatus: PreferenceCategoryFilter = PreferenceCategoryFilter(),
     val maritalStatus: PreferenceCategoryFilter = PreferenceCategoryFilter(),
     val children: PreferenceCategoryFilter = PreferenceCategoryFilter(),
@@ -122,11 +129,13 @@ data class DatingPreferences(
     val marijuana: PreferenceCategoryFilter = PreferenceCategoryFilter(),
     val drinking: PreferenceCategoryFilter = PreferenceCategoryFilter(),
     val politics: PreferenceCategoryFilter = PreferenceCategoryFilter(),
-    val education: PreferenceCategoryFilter = PreferenceCategoryFilter()
+    val education: PreferenceCategoryFilter = PreferenceCategoryFilter(),
+    val ethnicity: PreferenceCategoryFilter = PreferenceCategoryFilter()
 ) {
     companion object {
         const val DEFAULT_MIN_HEIGHT_CM = 140
         const val DEFAULT_MAX_HEIGHT_CM = 215
+        const val OPEN_TO_ALL_OPTION = "Open to all"
 
         private val casualExcludedTokens = setOf(
             "short-term fun",
@@ -189,6 +198,99 @@ data class DatingPreferences(
                     raw.contains(tier.lowercase())
             }
         }
+
+        fun matchesEthnicityPreference(
+            candidateHeritage: String,
+            candidateNationalities: Set<String> = emptySet(),
+            originCountryIso3: String = "",
+            selectedEthnicities: List<String>
+        ): Boolean {
+            if (selectedEthnicities.isEmpty() ||
+                selectedEthnicities.any { it.equals(OPEN_TO_ALL_OPTION, ignoreCase = true) }
+            ) {
+                return true
+            }
+            val raw = candidateHeritage.trim().lowercase()
+            val originIso = originCountryIso3.trim().uppercase()
+            val allIsos = (candidateNationalities.map { it.trim().uppercase() } + originIso)
+                .filter { it.isNotEmpty() }
+                .toSet()
+
+            if (raw.isEmpty() && allIsos.isEmpty()) return false
+
+            val candidateLabels = buildSet {
+                if (raw.isNotEmpty()) {
+                    if (raw.contains("white") || raw.contains("caucasian") || raw.contains("european") ||
+                        raw.contains("mediterranean") || raw == "british"
+                    ) {
+                        add("White")
+                    }
+                    if (raw.contains("black") || raw.contains("afro") || raw.contains("caribbean") ||
+                        raw.contains("sub-saharan") || raw.contains("nigerian") || raw.contains("somali") ||
+                        raw.contains("ethiopian") || raw.contains("sudanese")
+                    ) {
+                        add("Black")
+                    }
+                    if (raw.contains("arab") || raw.contains("north african") || raw.contains("levant") ||
+                        raw.contains("syrian") || raw.contains("lebanese") || raw.contains("egyptian") ||
+                        raw.contains("moroccan") || raw.contains("jordanian") || raw.contains("palestinian") ||
+                        raw.contains("saudi") || raw.contains("gulf") || raw.contains("tunisian") ||
+                        raw.contains("algerian") || raw.contains("iraqi") || raw.contains("maghreb") ||
+                        raw.contains("middle east")
+                    ) {
+                        add("Arab & North African")
+                    }
+                    if (raw.contains("asian") || raw.contains("pakistani") || raw.contains("bengali") ||
+                        raw.contains("bangladeshi") || raw.contains("chinese") || raw.contains("japanese") ||
+                        raw.contains("korean") || raw.contains("malay") || raw.contains("indonesian") ||
+                        raw.contains("vietnamese") || raw.contains("thai") || raw.contains("filipino")
+                    ) {
+                        add("Asian")
+                    }
+                    if (raw.contains("indian") || raw.contains("desi") || raw.contains("south asian")) {
+                        add("Indian")
+                    }
+                    if (raw.contains("latino") || raw.contains("latina") || raw.contains("hispanic") ||
+                        raw.contains("mexican") || raw.contains("brazilian") || raw.contains("colombian")
+                    ) {
+                        add("Latino")
+                    }
+                    if (raw.contains("mixed") || raw.contains("biracial") || raw.contains("multiracial") ||
+                        raw.contains("&") || raw.contains("british") && (raw.contains("levant") ||
+                            raw.contains("arab") || raw.contains("syrian") || raw.contains("lebanese") ||
+                            raw.contains("egyptian") || raw.contains("asian") || raw.contains("indian"))
+                    ) {
+                        add("Mixed")
+                    }
+                    if (isEmpty() || raw.contains("other")) {
+                        add("Other")
+                    }
+                }
+                if (isEmpty() && allIsos.isNotEmpty()) {
+                    val arabNorthAfricanIsos = setOf("EGY", "SYR", "MAR", "SAU", "JOR", "LBN", "ARE", "IRQ", "TUN", "DZA", "PSE", "KWT", "QAT", "OMN", "BHR", "YEM", "LBY")
+                    val indianIsos = setOf("IND")
+                    val asianIsos = setOf("PAK", "BGD", "IDN", "MYS", "CHN", "JPN", "KOR", "VNM", "THA", "PHL", "SGP", "LKA", "NPL")
+                    val blackIsos = setOf("NGA", "ETH", "SOM", "SDN", "GHA", "KEN", "ZAF", "SEN", "JAM")
+                    val latinoIsos = setOf("MEX", "BRA", "COL", "ARG", "PER", "CHL", "ESP")
+                    val whiteIsos = setOf("GBR", "FRA", "DEU", "ITA", "ISL", "NOR", "SWE", "DNK", "NLD", "USA", "CAN", "AUS")
+                    val targetIsos = if (originIso.isNotEmpty()) setOf(originIso) else allIsos
+                    when {
+                        targetIsos.any { it in arabNorthAfricanIsos } -> add("Arab & North African")
+                        targetIsos.any { it in indianIsos } -> add("Indian")
+                        targetIsos.any { it in asianIsos } -> add("Asian")
+                        targetIsos.any { it in blackIsos } -> add("Black")
+                        targetIsos.any { it in latinoIsos } -> add("Latino")
+                        targetIsos.any { it in whiteIsos } -> add("White")
+                        else -> add("Other")
+                    }
+                }
+            }
+
+            return selectedEthnicities.any { pref ->
+                candidateLabels.any { it.equals(pref.trim(), ignoreCase = true) } ||
+                    (raw.isNotEmpty() && raw.contains(pref.trim().lowercase()))
+            }
+        }
     }
 
     fun filterFor(category: DatingPreferenceCategory): PreferenceCategoryFilter = when (category) {
@@ -196,7 +298,6 @@ data class DatingPreferences(
             selectedValues = if (heightOpenToAll) emptyList() else listOf(heightSummary()),
             dealbreaker = heightDealbreaker
         )
-        DatingPreferenceCategory.MARRIAGE_INTENTIONS -> datingIntentions
         DatingPreferenceCategory.HIJAB_PREFERENCE -> preferredHijabStatus
         DatingPreferenceCategory.MARITAL_STATUS -> maritalStatus
         DatingPreferenceCategory.CHILDREN -> children
@@ -204,6 +305,7 @@ data class DatingPreferences(
         DatingPreferenceCategory.SMOKING -> smoking
         DatingPreferenceCategory.DRINKING -> drinking
         DatingPreferenceCategory.EDUCATION -> education
+        DatingPreferenceCategory.ETHNICITY -> ethnicity
     }
 
     fun isDealbreaker(category: DatingPreferenceCategory): Boolean = when (category) {
@@ -225,7 +327,6 @@ data class DatingPreferences(
 
     fun withDealbreakerToggled(category: DatingPreferenceCategory): DatingPreferences = when (category) {
         DatingPreferenceCategory.HEIGHT -> copy(heightDealbreaker = !heightDealbreaker)
-        DatingPreferenceCategory.MARRIAGE_INTENTIONS -> copy(datingIntentions = datingIntentions.copy(dealbreaker = !datingIntentions.dealbreaker))
         DatingPreferenceCategory.HIJAB_PREFERENCE -> copy(preferredHijabStatus = preferredHijabStatus.copy(dealbreaker = !preferredHijabStatus.dealbreaker))
         DatingPreferenceCategory.MARITAL_STATUS -> copy(maritalStatus = maritalStatus.copy(dealbreaker = !maritalStatus.dealbreaker))
         DatingPreferenceCategory.CHILDREN -> copy(children = children.copy(dealbreaker = !children.dealbreaker))
@@ -233,6 +334,7 @@ data class DatingPreferences(
         DatingPreferenceCategory.SMOKING -> copy(smoking = smoking.copy(dealbreaker = !smoking.dealbreaker))
         DatingPreferenceCategory.DRINKING -> copy(drinking = drinking.copy(dealbreaker = !drinking.dealbreaker))
         DatingPreferenceCategory.EDUCATION -> copy(education = education.copy(dealbreaker = !education.dealbreaker))
+        DatingPreferenceCategory.ETHNICITY -> copy(ethnicity = ethnicity.copy(dealbreaker = !ethnicity.dealbreaker))
     }
 
     fun withCategoryUpdated(
@@ -240,11 +342,21 @@ data class DatingPreferences(
         selectedValues: List<String>,
         dealbreaker: Boolean
     ): DatingPreferences {
-        val cleanValues = selectedValues.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct()
+        val rawClean = selectedValues.map { it.trim().take(60) }.filter { it.isNotEmpty() }.distinct()
+        val cleanValues = when {
+            category.singleSelect -> rawClean.take(1)
+            rawClean.any { it.equals(OPEN_TO_ALL_OPTION, ignoreCase = true) } -> {
+                if (rawClean.lastOrNull()?.equals(OPEN_TO_ALL_OPTION, ignoreCase = true) == true) {
+                    listOf(OPEN_TO_ALL_OPTION)
+                } else {
+                    rawClean.filterNot { it.equals(OPEN_TO_ALL_OPTION, ignoreCase = true) }
+                }
+            }
+            else -> rawClean
+        }
         val updatedFilter = PreferenceCategoryFilter(selectedValues = cleanValues, dealbreaker = dealbreaker)
         return when (category) {
             DatingPreferenceCategory.HEIGHT -> this
-            DatingPreferenceCategory.MARRIAGE_INTENTIONS -> copy(datingIntentions = updatedFilter)
             DatingPreferenceCategory.HIJAB_PREFERENCE -> copy(preferredHijabStatus = updatedFilter)
             DatingPreferenceCategory.MARITAL_STATUS -> copy(maritalStatus = updatedFilter)
             DatingPreferenceCategory.CHILDREN -> copy(children = updatedFilter)
@@ -252,6 +364,7 @@ data class DatingPreferences(
             DatingPreferenceCategory.SMOKING -> copy(smoking = updatedFilter)
             DatingPreferenceCategory.DRINKING -> copy(drinking = updatedFilter)
             DatingPreferenceCategory.EDUCATION -> copy(education = updatedFilter)
+            DatingPreferenceCategory.ETHNICITY -> copy(ethnicity = updatedFilter)
         }
     }
 
@@ -274,14 +387,14 @@ data class DatingPreferences(
     fun configuredCount(): Int {
         var count = if (!heightOpenToAll || heightDealbreaker) 1 else 0
         listOf(
-            datingIntentions,
             preferredHijabStatus,
             maritalStatus,
             children,
             familyPlans,
             smoking,
             drinking,
-            education
+            education,
+            ethnicity
         ).forEach { filter ->
             if (filter.selectedValues.isNotEmpty() || filter.dealbreaker) {
                 count += 1
@@ -310,7 +423,6 @@ data class DatingPreferences(
             "heightMinCm" to clampedMin,
             "heightMaxCm" to clampedMax,
             "heightDealbreaker" to heightDealbreaker,
-            "datingIntentions" to datingIntentions.toFirestoreMap(),
             "preferredHijabStatus" to preferredHijabStatus.toFirestoreMap(),
             "maritalStatus" to maritalStatus.toFirestoreMap(),
             "children" to children.toFirestoreMap(),
@@ -321,7 +433,8 @@ data class DatingPreferences(
             "marijuana" to marijuana.toFirestoreMap(),
             "drinking" to drinking.toFirestoreMap(),
             "politics" to politics.toFirestoreMap(),
-            "education" to education.toFirestoreMap()
+            "education" to education.toFirestoreMap(),
+            "ethnicity" to ethnicity.toFirestoreMap()
         )
     }
 }

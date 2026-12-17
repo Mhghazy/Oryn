@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
@@ -67,8 +66,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -76,6 +76,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.catalog.OrynCountriesCatalog
 import com.example.domain.catalog.OrynCountry
@@ -114,14 +115,22 @@ fun OrynRibbonEmblem(
     sizeDp: Int = 88,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val targetPx = with(LocalDensity.current) { sizeDp.dp.roundToPx().coerceAtLeast(1) }
+    val request = remember(context, targetPx) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.img_oryn_ribbon_emblem)
+            .size(targetPx)
+            .build()
+    }
     Surface(
         shape = CircleShape,
         color = OrynCream,
         border = BorderStroke(1.5.dp, OrynEspresso.copy(alpha = 0.22f)),
         modifier = modifier.size(sizeDp.dp)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_oryn_ribbon_emblem),
+        AsyncImage(
+            model = request,
             contentDescription = "Oryn official burgundy and burnt-orange ribbon emblem",
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -432,8 +441,6 @@ fun OrynCountryPickerSheet(
     title: String = "Worldwide Discovery Directory",
     selectedIsoCodes: Set<String> = emptySet(),
     multiSelect: Boolean = false,
-    openToAllCountries: Boolean = false,
-    onToggleOpenToAll: (() -> Unit)? = null,
     onSelectAllVisible: ((List<OrynCountry>) -> Unit)? = null,
     onClearAll: (() -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -501,7 +508,7 @@ fun OrynCountryPickerSheet(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Explore sovereign nations worldwide or stay open to intentional connections globally.",
+                        text = "Select sovereign nations worldwide.",
                         style = MaterialTheme.typography.bodySmall,
                         color = OrynUmber
                     )
@@ -543,53 +550,6 @@ fun OrynCountryPickerSheet(
                         .fillMaxWidth()
                         .testTag("country_picker_search")
                 )
-
-                if (onToggleOpenToAll != null) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (openToAllCountries) OrynTerracottaSoft else OrynLinen,
-                        border = BorderStroke(1.dp, if (openToAllCountries) OrynEspresso else OrynOutline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onToggleOpenToAll() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = OrynEspresso.copy(alpha = 0.1f),
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.AllInclusive, contentDescription = null, tint = OrynEspresso, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("Open to All Countries (Global Reach)", style = MaterialTheme.typography.labelLarge, color = OrynInk)
-                                    Text(
-                                        text = "Connect with intentional partners everywhere regardless of borders",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = OrynUmber
-                                    )
-                                }
-                            }
-                            Switch(
-                                checked = openToAllCountries,
-                                onCheckedChange = { onToggleOpenToAll() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
-                            )
-                        }
-                    }
-                }
 
                 Row(
                     modifier = Modifier
@@ -639,7 +599,7 @@ fun OrynCountryPickerSheet(
                 contentPadding = PaddingValues(vertical = 10.dp)
             ) {
                 items(filteredCountries, key = { it.iso3 }) { country ->
-                    val isSelected = openToAllCountries || country.iso3 in selectedIsoCodes
+                    val isSelected = country.iso3 in selectedIsoCodes
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (isSelected) OrynTerracottaSoft else OrynAlabaster,
@@ -647,7 +607,7 @@ fun OrynCountryPickerSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable(enabled = !openToAllCountries) {
+                            .clickable {
                                 onSelectCountry(country)
                                 if (!multiSelect) onDismiss()
                             }
@@ -722,11 +682,7 @@ fun OrynCountryPickerSheet(
                         Text("Done", color = OrynUmber)
                     }
                     OrynPrimaryButton(
-                        text = if (openToAllCountries) {
-                            "Confirm All Countries (Worldwide)"
-                        } else {
-                            "Confirm Countries (${selectedIsoCodes.size} selected)"
-                        },
+                        text = "Confirm Countries (${selectedIsoCodes.size} selected)",
                         leadingIcon = Icons.Filled.Check,
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f)

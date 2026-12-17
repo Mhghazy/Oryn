@@ -161,7 +161,6 @@ fun SettingsFaithPreferencesSheet(
         acceptUnknown: Boolean
     ) -> Unit)? = null
 ) {
-    var openToAll by remember(account.openToAllTraditions) { mutableStateOf(account.openToAllTraditions) }
     var selected by remember(account.acceptedTraditions) { mutableStateOf(account.acceptedTraditions) }
     var requireSameReligion by remember(account.requireSameReligion) { mutableStateOf(account.requireSameReligion) }
     var requireSameBranch by remember(account.requireSameBranch) { mutableStateOf(account.requireSameBranch) }
@@ -181,36 +180,21 @@ fun SettingsFaithPreferencesSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Faith & Religious Boundaries", style = MaterialTheme.typography.headlineMedium, color = OrynEspresso)
-            Surface(shape = RoundedCornerShape(16.dp), color = OrynLinen, border = BorderStroke(1.dp, OrynOutline)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Open to All Religions", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                        Text("Score religious compatibility across traditions without strict exclusion", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
-                    }
-                    Switch(
-                        checked = openToAll,
-                        onCheckedChange = { openToAll = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
+            Text("PREFERRED RELIGIONS", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+            Text(
+                text = "Select preferred religions or leave empty for no religion filter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrynFaithCatalog.primaryUiTraditions.filter { it != "Prefer not to disclose" }.forEach { tradition ->
+                    OrynSelectableChip(
+                        label = OrynFaithCatalog.bilingualLabelFor(tradition),
+                        selected = tradition in selected,
+                        onClick = {
+                            selected = if (tradition in selected) selected - tradition else selected + tradition
+                        }
                     )
-                }
-            }
-
-            if (!openToAll) {
-                Text("PREFERRED RELIGIONS", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OrynFaithCatalog.primaryUiTraditions.filter { it != "Prefer not to disclose" }.forEach { tradition ->
-                        OrynSelectableChip(
-                            label = OrynFaithCatalog.bilingualLabelFor(tradition),
-                            selected = tradition in selected,
-                            onClick = {
-                                selected = if (tradition in selected) selected - tradition else selected + tradition
-                            }
-                        )
-                    }
                 }
             }
 
@@ -291,9 +275,10 @@ fun SettingsFaithPreferencesSheet(
             OrynPrimaryButton(
                 text = "Save Faith Preferences",
                 onClick = {
+                    val derivedOpenToAll = selected.isEmpty()
                     if (onApplyHybridConstraints != null) {
                         onApplyHybridConstraints(
-                            openToAll,
+                            derivedOpenToAll,
                             selected,
                             requireSameReligion,
                             requireSameBranch,
@@ -301,7 +286,7 @@ fun SettingsFaithPreferencesSheet(
                             acceptUnknown
                         )
                     } else {
-                        onApply(openToAll, selected)
+                        onApply(derivedOpenToAll, selected)
                     }
                     onDismiss()
                 },

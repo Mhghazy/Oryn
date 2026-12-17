@@ -197,24 +197,30 @@ object MapboxTileProjection {
 }
 
 class MapboxLocationRepository {
-    private val moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
+    private val moshi by lazy {
+        Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
+    }
 
-    private val okHttp = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        })
-        .build()
+    private val okHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .addInterceptor(HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+            })
+            .build()
+    }
 
-    private val api: MapboxGeocodingApi = Retrofit.Builder()
-        .baseUrl("https://api.mapbox.com/")
-        .client(okHttp)
-        .addConverterFactory(MoshiConverterFactory.create(moshi))
-        .build()
-        .create(MapboxGeocodingApi::class.java)
+    private val api: MapboxGeocodingApi by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://api.mapbox.com/")
+            .client(okHttp)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(MapboxGeocodingApi::class.java)
+    }
 
     private val venueCache = ConcurrentHashMap<String, TimedCacheEntry<List<DateVenue>>>()
     private val routeCache = ConcurrentHashMap<String, TimedCacheEntry<RoutePreviewResult>>()

@@ -725,6 +725,8 @@ data class SignUpDraft(
     val phoneNumber: String = "",
     val isVirtualEmailAlias: Boolean = false,
     val acceptedPledge: Boolean = false,
+    val minAge: Long = 25L,
+    val maxAge: Long = 38L,
     val datingPreferences: DatingPreferences = DatingPreferences()
 )
 

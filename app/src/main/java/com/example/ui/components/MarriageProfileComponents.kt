@@ -298,6 +298,7 @@ fun AdaptiveGeoHierarchySelector(
     onValueChange: (GeoAddressTier) -> Unit,
     modifier: Modifier = Modifier,
     allowClearAll: Boolean = false,
+    includeDistrict: Boolean = true,
     testTagPrefix: String = "geo"
 ) {
     var regionMenuExpanded by remember { mutableStateOf(false) }
@@ -319,8 +320,9 @@ fun AdaptiveGeoHierarchySelector(
     val citySuggestions = remember(effectiveIso, value.adminDivision) {
         if (effectiveIso.isBlank()) emptyList() else OrynCountriesCatalog.citiesFor(effectiveIso, value.adminDivision)
     }
-    val districtSuggestions = remember(effectiveIso, value.adminDivision, value.city) {
-        if (effectiveIso.isBlank()) emptyList() else OrynCountriesCatalog.districtsFor(effectiveIso, value.adminDivision, value.city)
+    val districtSuggestions = remember(effectiveIso, value.adminDivision, value.city, includeDistrict) {
+        if (!includeDistrict || effectiveIso.isBlank()) emptyList()
+        else OrynCountriesCatalog.districtsFor(effectiveIso, value.adminDivision, value.city)
     }
 
     Surface(
@@ -541,57 +543,59 @@ fun AdaptiveGeoHierarchySelector(
                 }
             }
 
-            // Tier 5: District / Locality
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = value.district,
-                        onValueChange = { distText ->
-                            onValueChange(value.copy(district = distText))
-                        },
-                        label = { Text("5. District / Locality") },
-                        placeholder = { Text("Optional neighborhood or district") },
-                        trailingIcon = if (districtSuggestions.isNotEmpty()) {
-                            {
-                                IconButton(
-                                    onClick = { districtMenuExpanded = true },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(Icons.Default.Search, contentDescription = "Pick district")
+            if (includeDistrict) {
+                // Tier 5: District / Locality
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = value.district,
+                            onValueChange = { distText ->
+                                onValueChange(value.copy(district = distText))
+                            },
+                            label = { Text("5. District / Locality") },
+                            placeholder = { Text("Optional neighborhood or district") },
+                            trailingIcon = if (districtSuggestions.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { districtMenuExpanded = true },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Default.Search, contentDescription = "Pick district")
+                                    }
                                 }
+                            } else null,
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("${testTagPrefix}_district_input")
+                        )
+                        DropdownMenu(
+                            expanded = districtMenuExpanded,
+                            onDismissRequest = { districtMenuExpanded = false }
+                        ) {
+                            districtSuggestions.forEach { dist ->
+                                DropdownMenuItem(
+                                    text = { Text(dist) },
+                                    onClick = {
+                                        onValueChange(value.copy(district = dist))
+                                        districtMenuExpanded = false
+                                    }
+                                )
                             }
-                        } else null,
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("${testTagPrefix}_district_input")
-                    )
-                    DropdownMenu(
-                        expanded = districtMenuExpanded,
-                        onDismissRequest = { districtMenuExpanded = false }
-                    ) {
-                        districtSuggestions.forEach { dist ->
-                            DropdownMenuItem(
-                                text = { Text(dist) },
-                                onClick = {
-                                    onValueChange(value.copy(district = dist))
-                                    districtMenuExpanded = false
-                                }
-                            )
                         }
                     }
-                }
-                if (districtSuggestions.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        districtSuggestions.take(6).forEach { dist ->
-                            FilterChip(
-                                selected = value.district.equals(dist, ignoreCase = true),
-                                onClick = { onValueChange(value.copy(district = dist)) },
-                                label = { Text(dist, style = MaterialTheme.typography.labelSmall) }
-                            )
+                    if (districtSuggestions.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            districtSuggestions.take(6).forEach { dist ->
+                                FilterChip(
+                                    selected = value.district.equals(dist, ignoreCase = true),
+                                    onClick = { onValueChange(value.copy(district = dist)) },
+                                    label = { Text(dist, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
                         }
                     }
                 }
@@ -762,6 +766,7 @@ fun CompoundGeoNationalityBuilder(
                         value = draftLocation,
                         onValueChange = { draftLocation = it },
                         allowClearAll = true,
+                        includeDistrict = false,
                         testTagPrefix = "compound_rule_geo"
                     )
                     if (draftLocation.hasAny()) {

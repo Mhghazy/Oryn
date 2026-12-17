@@ -139,9 +139,14 @@ class UserDataSyncSerializationTest {
             datingPreferences = com.example.domain.model.DatingPreferences()
                 .withHeightUpdated(openToAll = false, minCm = 165, maxCm = 190, dealbreaker = true)
                 .withCategoryUpdated(
-                    com.example.domain.model.DatingPreferenceCategory.DATING_INTENTIONS,
-                    listOf("Life partner", "Long-term relationship"),
+                    com.example.domain.model.DatingPreferenceCategory.MARITAL_STATUS,
+                    listOf("Single", "Divorced"),
                     dealbreaker = true
+                )
+                .withCategoryUpdated(
+                    com.example.domain.model.DatingPreferenceCategory.ETHNICITY,
+                    listOf("Arab & North African", "Mixed"),
+                    dealbreaker = false
                 )
         )
 
@@ -173,6 +178,8 @@ class UserDataSyncSerializationTest {
         assertEquals(190, prefsMap["heightMaxCm"])
         assertEquals(true, prefsMap["heightDealbreaker"])
         assertEquals(16, prefsMap.size)
+        assertTrue(prefsMap.containsKey("ethnicity"))
+        assertFalse(prefsMap.containsKey("datingIntentions"))
         assertTrue(createMap["createdAt"] is FieldValue)
         assertTrue(createMap["updatedAt"] is FieldValue)
 

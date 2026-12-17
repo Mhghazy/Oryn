@@ -236,4 +236,25 @@ class VirtualInteractiveConnectionTest {
         val countAfterBlockedSend = (vm.activeMessagesState.first { it is UiState.Success } as UiState.Success).data.size
         assertEquals(countBeforeBlockedSend, countAfterBlockedSend)
     }
+
+    @Test
+    fun `interactive demo loads 1000 random users with demo candidates and regenerates fresh pool`() = runTest {
+        val vm = createLocalMayaViewModel()
+        val initialBundle = (vm.discoverBundleState.first { it is UiState.Success } as UiState.Success).data
+        assertEquals(1006, initialBundle.totalPoolCount)
+        assertTrue(initialBundle.syntheticMatchCount > 0)
+        assertTrue(initialBundle.candidates.any { it.userId.startsWith("syn_pool1000_") })
+
+        vm.setWorldwideDiscoveryOverride(true)
+        val worldwideBundle = (vm.discoverBundleState.first {
+            it is UiState.Success && it.data.worldwideDiscoveryOverride
+        } as UiState.Success).data
+        assertEquals(1006, worldwideBundle.totalPoolCount)
+        assertTrue(worldwideBundle.syntheticMatchCount >= 100)
+
+        vm.regenerateLocalDemoRandomPool()
+        val regenBundle = (vm.discoverBundleState.first { it is UiState.Success } as UiState.Success).data
+        assertEquals(1006, regenBundle.totalPoolCount)
+        assertEquals("Generated fresh 1,000 random demo users", vm.bannerMessage.value)
+    }
 }

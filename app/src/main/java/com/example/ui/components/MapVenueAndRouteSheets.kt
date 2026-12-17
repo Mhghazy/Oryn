@@ -19,17 +19,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.AlertDialog
@@ -334,8 +334,8 @@ fun MapSelectionDetailCard(
                             leadingIcon = {
                                 Icon(
                                     imageVector = when (mode) {
-                                        TravelMode.WALKING -> Icons.Filled.DirectionsWalk
-                                        TravelMode.CYCLING -> Icons.Filled.DirectionsBike
+                                        TravelMode.WALKING -> Icons.AutoMirrored.Filled.DirectionsWalk
+                                        TravelMode.CYCLING -> Icons.AutoMirrored.Filled.DirectionsBike
                                         TravelMode.DRIVING -> Icons.Filled.DirectionsCar
                                     },
                                     contentDescription = null,
@@ -387,7 +387,7 @@ fun MapSelectionDetailCard(
                     )
                     OrynOutlinedButton(
                         text = "Open in Maps",
-                        leadingIcon = Icons.Filled.OpenInNew,
+                        leadingIcon = Icons.AutoMirrored.Filled.OpenInNew,
                         onClick = {
                             val uri = Uri.parse("geo:${venue.latitude},${venue.longitude}?q=${Uri.encode(venue.name + ", " + venue.address)}")
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }

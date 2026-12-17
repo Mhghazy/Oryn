@@ -40,11 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.OrynFakePoolSeedData
 import com.example.domain.CompatibilityEvaluation
 import com.example.domain.catalog.OrynCountriesCatalog
@@ -78,11 +81,14 @@ fun DiscoverVirtualMatchBar(
     viewMode: DiscoverViewMode,
     showDebugControls: Boolean,
     isSyncingFakePool: Boolean = false,
+    syncProgress: Pair<Int, Int>? = null,
     onSelectViewMode: (DiscoverViewMode) -> Unit,
     onSelectPerspective: (VirtualDiscoverPerspective) -> Unit,
     onToggleSyntheticPool: (Boolean) -> Unit,
     onToggleWorldwide: (Boolean) -> Unit,
-    onSyncFakePoolToFirestore: () -> Unit = {}
+    onSyncFakePoolToFirestore: () -> Unit = {},
+    onRegenerateRandomPoolToFirestore: () -> Unit = {},
+    onRegenerateDemoRandomPool: () -> Unit = {}
 ) {
     Surface(
         color = OrynAlabaster,
@@ -115,9 +121,11 @@ fun DiscoverVirtualMatchBar(
                     Text(
                         text = buildString {
                             if (showDebugControls) {
-                                append("${bundle.candidates.size} matches (${bundle.syntheticMatchCount} fake • ${bundle.demoMatchCount} demo) from ${bundle.totalPoolCount} pool • ${bundle.account.reachMode}")
                                 if (bundle.isLiveFirestoreSession) {
-                                    append(" • Firestore: ${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount}")
+                                    append("${bundle.candidates.size} matches (${bundle.syntheticMatchCount} pool) from ${bundle.totalPoolCount} • ${bundle.account.reachMode}")
+                                    append(" • Firebase: ${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount}")
+                                } else {
+                                    append("${bundle.candidates.size} matches (${bundle.syntheticMatchCount} random • ${bundle.demoMatchCount} demo) from ${bundle.totalPoolCount} pool • ${bundle.account.reachMode}")
                                 }
                             } else {
                                 append("${bundle.candidates.size} eligible marriage profile${if (bundle.candidates.size == 1) "" else "s"} • ${bundle.account.reachMode}")
@@ -136,7 +144,9 @@ fun DiscoverVirtualMatchBar(
                 }
                 if (showDebugControls && bundle.isLiveFirestoreSession) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    if (bundle.firestoreSyntheticCount < bundle.totalSeedablePoolCount) {
+                    val progressText = syncProgress?.let { "${it.first}/${it.second}" }
+                        ?: "${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount}"
+                    if (isSyncingFakePool || bundle.firestoreSyntheticCount < bundle.totalSeedablePoolCount) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = OrynAmberSoft,
@@ -148,8 +158,8 @@ fun DiscoverVirtualMatchBar(
                                 .testTag("discover_sync_fake_pool_firestore")
                         ) {
                             Text(
-                                text = if (isSyncingFakePool) "Syncing..."
-                                else "Sync All (${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount})",
+                                text = if (isSyncingFakePool) "Seeding $progressText..."
+                                else "Generate 1000 (${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount})",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = OrynInk,
@@ -157,19 +167,62 @@ fun DiscoverVirtualMatchBar(
                             )
                         }
                     } else {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = OrynSageSoft,
-                            modifier = Modifier.testTag("discover_firestore_synced_badge")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Firestore ${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount} ✓",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OrynSage,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = OrynSageSoft,
+                                modifier = Modifier.testTag("discover_firestore_synced_badge")
+                            ) {
+                                Text(
+                                    text = "Firebase ${bundle.firestoreSyntheticCount}/${bundle.totalSeedablePoolCount} ✓",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = OrynSage,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = OrynLinen,
+                                border = BorderStroke(1.dp, OrynOutline),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !isSyncingFakePool, onClick = onRegenerateRandomPoolToFirestore)
+                                    .testTag("discover_regenerate_fake_pool_firestore")
+                            ) {
+                                Text(
+                                    text = "Regen 1000",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = OrynInk,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
                         }
+                    }
+                } else if (showDebugControls) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = OrynLinen,
+                        border = BorderStroke(1.dp, OrynOutline),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onRegenerateDemoRandomPool)
+                            .testTag("discover_regenerate_demo_random_pool")
+                    ) {
+                        Text(
+                            text = "Regen 1000",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = OrynInk,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -219,17 +272,19 @@ fun DiscoverVirtualMatchBar(
                 )
 
                 if (showDebugControls) {
-                    VirtualDiscoverPerspective.entries.forEach { perspective ->
-                        FilterChip(
-                            selected = bundle.perspective == perspective,
-                            onClick = { onSelectPerspective(perspective) },
-                            label = { Text(perspective.label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = OrynTerracotta,
-                                selectedLabelColor = OrynCream
-                            ),
-                            modifier = Modifier.testTag("discover_perspective_${perspective.name.lowercase()}")
-                        )
+                    if (!bundle.isLiveFirestoreSession) {
+                        VirtualDiscoverPerspective.entries.forEach { perspective ->
+                            FilterChip(
+                                selected = bundle.perspective == perspective,
+                                onClick = { onSelectPerspective(perspective) },
+                                label = { Text(perspective.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = OrynTerracotta,
+                                    selectedLabelColor = OrynCream
+                                ),
+                                modifier = Modifier.testTag("discover_perspective_${perspective.name.lowercase()}")
+                            )
+                        }
                     }
 
                     FilterChip(
@@ -242,7 +297,12 @@ fun DiscoverVirtualMatchBar(
                                 modifier = Modifier.size(15.dp)
                             )
                         },
-                        label = { Text("100 Fake Pool") },
+                        label = {
+                            Text(
+                                if (bundle.isLiveFirestoreSession) "1000 Firebase Pool"
+                                else "1000 Random Pool"
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = OrynAmberSoft,
                             selectedLabelColor = OrynInk,
@@ -296,12 +356,22 @@ fun DiscoverAllMatchRowCard(
     onQuickConnect: () -> Unit = {},
     onOpenConnectedChat: (String) -> Unit = {}
 ) {
-    val isSynthetic = OrynFakePoolSeedData.isFakePoolUser(profile.userId)
-    val scenario = OrynFakePoolSeedData.scenarioFor(profile.userId)
-    val isDemoVirtual = profile.userId.startsWith("demo_")
+    val context = LocalContext.current
+    val thumbPx = with(LocalDensity.current) { 72.dp.roundToPx().coerceAtLeast(1) }
+    val isSynthetic = remember(profile.userId) { OrynFakePoolSeedData.isFakePoolUser(profile.userId) }
+    val scenario = remember(profile.userId) { OrynFakePoolSeedData.scenarioFor(profile.userId) }
+    val isDemoVirtual = remember(profile.userId) { profile.userId.startsWith("demo_") }
     val photoModel = remember(profile.photoUrl, profile.galleryPhotos) {
         val raw = profile.galleryPhotos.firstOrNull()?.url?.ifBlank { profile.photoUrl } ?: profile.photoUrl
         resolveOrynImageModel(raw)
+    }
+    val thumbRequest = remember(photoModel, context, thumbPx) {
+        photoModel?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .size(thumbPx)
+                .build()
+        }
     }
 
     OrynEditorialCard(
@@ -330,9 +400,9 @@ fun DiscoverAllMatchRowCard(
                         .testTag("discover_match_photo_${profile.userId}"),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (photoModel != null) {
+                    if (thumbRequest != null) {
                         AsyncImage(
-                            model = photoModel,
+                            model = thumbRequest,
                             contentDescription = "Open ${profile.displayName} photos",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -492,8 +562,15 @@ fun DiscoverAllMatchRowCard(
                     OrynTagPill(text = "Hijab: ${profile.hijabStatus}", containerColor = OrynLinen, contentColor = OrynEspresso)
                 }
 
-                val natNames = profile.resolvedNationalities().take(2).mapNotNull { code ->
-                    OrynCountriesCatalog.findByIsoOrName(code)?.let { "${it.flag} ${it.name}" } ?: code
+                val natNames = remember(
+                    profile.userId,
+                    profile.nationalities,
+                    profile.primaryNationality,
+                    profile.dualNationality
+                ) {
+                    profile.resolvedNationalities().take(2).mapNotNull { code ->
+                        OrynCountriesCatalog.findByIsoOrName(code)?.let { "${it.flag} ${it.name}" } ?: code
+                    }
                 }
                 if (natNames.isNotEmpty()) {
                     OrynTagPill(text = natNames.joinToString(" / "), containerColor = OrynAlabaster, contentColor = OrynInk)

@@ -168,6 +168,8 @@ fun SignUpScreen(
     var showCountryModal by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showDatingPreferencesSheet by remember { mutableStateOf(false) }
+    var minPrefAge by remember { mutableStateOf(25L) }
+    var maxPrefAge by remember { mutableStateOf(38L) }
     var datingPreferences by remember { mutableStateOf(DatingPreferences()) }
     var isLoadingGoogle by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -283,6 +285,8 @@ fun SignUpScreen(
             phoneNumber = normalizedPhone,
             isVirtualEmailAlias = useVirtualRelayAlias && cleanEmail.isNotBlank(),
             acceptedPledge = true,
+            minAge = minPrefAge,
+            maxAge = maxPrefAge,
             datingPreferences = datingPreferences
         )
     }
@@ -961,7 +965,9 @@ fun SignUpScreen(
                     DatingPreferencesSummaryCard(
                         preferences = datingPreferences,
                         onOpenPreferences = { showDatingPreferencesSheet = true },
-                        testTag = "sign_up_dating_preferences_button"
+                        testTag = "sign_up_dating_preferences_button",
+                        minAge = minPrefAge,
+                        maxAge = maxPrefAge
                     )
                 }
             }
@@ -1090,6 +1096,8 @@ fun SignUpScreen(
                         phoneNumber = "",
                         isVirtualEmailAlias = useVirtualRelayAlias && email.trim().isNotBlank(),
                         acceptedPledge = acceptedPledge,
+                        minAge = minPrefAge,
+                        maxAge = maxPrefAge,
                         datingPreferences = datingPreferences
                     )
                     errorMessage = null
@@ -1167,7 +1175,13 @@ fun SignUpScreen(
         DatingPreferencesModalSheet(
             initialPreferences = datingPreferences,
             onDismiss = { showDatingPreferencesSheet = false },
-            onSavePreferences = { updated -> datingPreferences = updated }
+            initialMinAge = minPrefAge,
+            initialMaxAge = maxPrefAge,
+            onSavePreferencesWithAge = { updated, newMinAge, newMaxAge ->
+                minPrefAge = newMinAge
+                maxPrefAge = newMaxAge
+                datingPreferences = updated
+            }
         )
     }
 }

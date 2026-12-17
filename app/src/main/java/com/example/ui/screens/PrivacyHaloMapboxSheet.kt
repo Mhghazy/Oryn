@@ -504,11 +504,8 @@ fun PrivacyHaloMapboxSheet(
                         }
 
                         // Full-Width Worldwide Countries Button
-                        val countriesLabel = if ("ALL" in draftCountries) {
-                            "Worldwide Countries (All Countries)"
-                        } else {
-                            "Worldwide Countries (${draftCountries.size} selected)"
-                        }
+                        val selectedCountryCount = draftCountries.count { it != "ALL" }
+                        val countriesLabel = "Worldwide Countries ($selectedCountryCount selected)"
                         OutlinedButton(
                             onClick = { showCountryPicker = true },
                             shape = RoundedCornerShape(50),
@@ -607,15 +604,10 @@ fun PrivacyHaloMapboxSheet(
     }
 
     if (showCountryPicker) {
-        val openToAll = "ALL" in draftCountries
         OrynCountryPickerSheet(
             title = "Worldwide Reach Countries",
             selectedIsoCodes = draftCountries.filter { it != "ALL" }.toSet(),
             multiSelect = true,
-            openToAllCountries = openToAll,
-            onToggleOpenToAll = {
-                draftCountries = if (openToAll) listOf("GBR", "CAN", "USA") else listOf("ALL")
-            },
             onSelectAllVisible = { visible ->
                 draftCountries = (draftCountries.filter { it != "ALL" } + visible.map { it.iso3 }).distinct().take(25)
             },

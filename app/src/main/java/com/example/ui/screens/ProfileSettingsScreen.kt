@@ -36,8 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -122,13 +120,10 @@ fun ProfileSettingsScreen(
     var showMarriageEligibilitySheet by remember { mutableStateOf(false) }
     var showPhoneVerifyDialog by remember { mutableStateOf(false) }
 
-    var minAge by remember(account.minAge) { mutableFloatStateOf(account.minAge.toFloat()) }
-    var maxAge by remember(account.maxAge) { mutableFloatStateOf(account.maxAge.toFloat()) }
     var discreetMode by remember(account.discreetMode) { mutableStateOf(account.discreetMode) }
     var readReceipts by remember(account.readReceiptsEnabled) { mutableStateOf(account.readReceiptsEnabled) }
     var quietHours by remember(account.quietHoursEnabled) { mutableStateOf(account.quietHoursEnabled) }
     var verifiedOnly by remember(account.verifiedMembersOnly) { mutableStateOf(account.verifiedMembersOnly) }
-    var openToAllTraditions by remember(account.openToAllTraditions) { mutableStateOf(account.openToAllTraditions) }
 
     Column(
         modifier = Modifier
@@ -310,7 +305,9 @@ fun ProfileSettingsScreen(
                 DatingPreferencesSummaryCard(
                     preferences = account.datingPreferences,
                     onOpenPreferences = { showDatingPrefsSheet = true },
-                    testTag = "profile_dating_preferences_button"
+                    testTag = "profile_dating_preferences_button",
+                    minAge = account.minAge,
+                    maxAge = account.maxAge
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 OrynOutlinedButton(
@@ -318,18 +315,6 @@ fun ProfileSettingsScreen(
                     leadingIcon = Icons.Filled.Edit,
                     onClick = { showMarriageEligibilitySheet = true },
                     modifier = Modifier.fillMaxWidth().testTag("profile_marriage_eligibility_button")
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Preferred Age Window", style = MaterialTheme.typography.titleSmall, color = OrynEspresso)
-                    Text("${minAge.roundToLong()} – ${maxAge.roundToLong()} yrs", style = MaterialTheme.typography.titleSmall, color = OrynTerracotta)
-                }
-                RangeSlider(
-                    value = minAge..maxAge,
-                    onValueChange = { range -> minAge = range.start; maxAge = range.endInclusive },
-                    valueRange = 18f..70f,
-                    colors = SliderDefaults.colors(thumbColor = OrynEspresso, activeTrackColor = OrynTerracotta, inactiveTrackColor = OrynSand)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -345,13 +330,6 @@ fun ProfileSettingsScreen(
                     subtitle = "Show only members with ID or Phone verification.",
                     checked = verifiedOnly,
                     onCheckedChange = { verifiedOnly = it }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                PrivacyToggleRow(
-                    title = "Open to All Religions",
-                    subtitle = "Score religious compatibility across traditions without strict exclusion.",
-                    checked = openToAllTraditions,
-                    onCheckedChange = { openToAllTraditions = it }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 PrivacyToggleRow(
@@ -374,11 +352,8 @@ fun ProfileSettingsScreen(
                     isLoading = isSaving,
                     onClick = {
                         val updatedAcc = account.copy(
-                            minAge = minAge.roundToLong(),
-                            maxAge = maxAge.roundToLong(),
                             discreetMode = discreetMode,
                             verifiedMembersOnly = verifiedOnly,
-                            openToAllTraditions = openToAllTraditions,
                             readReceiptsEnabled = readReceipts,
                             quietHoursEnabled = quietHours
                         )
@@ -517,8 +492,14 @@ fun ProfileSettingsScreen(
             initialPreferences = account.datingPreferences,
             isSaving = isSaving,
             onDismiss = { showDatingPrefsSheet = false },
-            onSavePreferences = { updatedPrefs ->
-                viewModel.updateDatingPreferences(updatedPrefs)
+            initialMinAge = account.minAge,
+            initialMaxAge = account.maxAge,
+            onSavePreferencesWithAge = { updatedPrefs, newMinAge, newMaxAge ->
+                viewModel.updateDatingPreferences(
+                    datingPreferences = updatedPrefs,
+                    minAge = newMinAge,
+                    maxAge = newMaxAge
+                )
             }
         )
     }
@@ -526,7 +507,6 @@ fun ProfileSettingsScreen(
     if (showMarriageEligibilitySheet) {
         var draftMinAge by remember(account) { mutableFloatStateOf(account.minAge.toFloat()) }
         var draftMaxAge by remember(account) { mutableFloatStateOf(account.maxAge.toFloat()) }
-        var draftOpenAll by remember(account) { mutableStateOf(account.openToAllTraditions) }
         var draftAcceptedTraditions by remember(account) { mutableStateOf(account.acceptedTraditions) }
         var draftVerifiedOnly by remember(account) { mutableStateOf(account.verifiedMembersOnly) }
         var draftDatingPrefs by remember(account) { mutableStateOf(account.datingPreferences) }
@@ -568,8 +548,6 @@ fun ProfileSettingsScreen(
                     minAge = draftMinAge,
                     maxAge = draftMaxAge,
                     onAgeRangeChange = { a, b -> draftMinAge = a; draftMaxAge = b },
-                    openToAllTraditions = draftOpenAll,
-                    onOpenToAllChange = { draftOpenAll = it },
                     acceptedTraditions = draftAcceptedTraditions,
                     onToggleTradition = { t ->
                         draftAcceptedTraditions = if (t in draftAcceptedTraditions) draftAcceptedTraditions - t else draftAcceptedTraditions + t
@@ -629,7 +607,7 @@ fun ProfileSettingsScreen(
                         val updatedAccount = account.copy(
                             minAge = draftMinAge.roundToLong(),
                             maxAge = draftMaxAge.roundToLong(),
-                            openToAllTraditions = draftOpenAll,
+                            openToAllTraditions = draftAcceptedTraditions.isEmpty(),
                             acceptedTraditions = draftAcceptedTraditions,
                             verifiedMembersOnly = draftVerifiedOnly,
                             datingPreferences = draftDatingPrefs,

@@ -228,6 +228,7 @@ data class MatchingParticipant(
     val childrenCount: Int = 0,
     val willingToMarryWithChildren: String = "",
     val nationalities: Set<String> = emptySet(),
+    val heritage: String = "",
     val originGeo: GeoAddressTier = GeoAddressTier(),
     val residenceGeo: GeoAddressTier = GeoAddressTier(),
     val nativeLanguage: String = "",
@@ -457,6 +458,7 @@ data class MatchingParticipant(
                 childrenCount = profile.childrenCount,
                 willingToMarryWithChildren = profile.willingToMarryWithChildren.trim(),
                 nationalities = resolvedNats,
+                heritage = profile.heritage.trim(),
                 originGeo = profile.resolvedOriginGeo(),
                 residenceGeo = profile.resolvedResidenceGeo(),
                 nativeLanguage = profile.nativeLanguage.trim(),
@@ -476,7 +478,7 @@ data class MatchingParticipant(
                 maritalStatusMandatory = account.maritalStatusMandatory || resolvedPrefs.maritalStatus.dealbreaker,
                 acceptedLanguages = account.acceptedLanguages.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
                 languageMandatory = account.languageMandatory,
-                marriageIntentionMandatory = account.marriageIntentionMandatory || resolvedPrefs.datingIntentions.dealbreaker,
+                marriageIntentionMandatory = account.marriageIntentionMandatory,
                 childrenMandatory = account.childrenMandatory ||
                     resolvedPrefs.children.dealbreaker ||
                     resolvedPrefs.willingToMarryWithChildren.dealbreaker,
@@ -545,6 +547,7 @@ enum class EligibilityFailureReason {
     LIFESTYLE_SUBSTANCE_DEALBREAKER_MISMATCH,
     POLITICS_DEALBREAKER_MISMATCH,
     EDUCATION_DEALBREAKER_MISMATCH,
+    ETHNICITY_DEALBREAKER_MISMATCH,
     REJECTED_TRADITION,
     REJECTED_BRANCH,
     REJECTED_SCHOOL,

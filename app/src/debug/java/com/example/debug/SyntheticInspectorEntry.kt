@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -44,10 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.data.OrynFakePoolSeedData
 import com.example.domain.OrynCompatibilityEngine
 import com.example.domain.model.DiscoveryProfile
 import com.example.domain.model.UserAccount
@@ -121,7 +125,7 @@ object SyntheticInspectorEntry {
                             color = OrynInk
                         )
                         Text(
-                            text = "100-user scenario matrix, GenderMatch(A,B) & Firestore staging check",
+                            text = "100-user scenario matrix & 1,000-user random Firebase pool generator",
                             style = MaterialTheme.typography.bodySmall,
                             color = OrynUmber
                         )
@@ -140,39 +144,77 @@ object SyntheticInspectorEntry {
     fun InspectorModal(
         seekerAccount: UserAccount,
         seekerProfile: DiscoveryProfile,
+        isLiveSession: Boolean = false,
+        isSyncingFakePool: Boolean = false,
+        syncProgress: Pair<Int, Int>? = null,
+        onGenerate1000PoolToFirestore: (Boolean) -> Unit = {},
         onDismiss: () -> Unit
     ) {
         val context = LocalContext.current
-        var useLiveFirestore by remember { mutableStateOf(false) }
+        var sourceMode by remember {
+            mutableStateOf(if (isLiveSession) "firebase" else "local1000")
+        }
+        var localRandomRevision by remember { mutableStateOf(0) }
         var liveRecords by remember { mutableStateOf<List<SyntheticRecordWrapper>>(emptyList()) }
-        var liveStatusNote by remember { mutableStateOf("Showing deterministic 100-profile dev cohort") }
+        var liveStatusNote by remember { mutableStateOf("Showing 1,000 randomized preference-based users") }
 
         val localCohort = remember { SyntheticScenarioSuite.generateLocalCohort() }
+        val local1000Cohort = remember(localRandomRevision) {
+            SyntheticDiscoverBridge.random1000DiscoverProfiles().map { profile ->
+                SyntheticRecordWrapper(
+                    profile = profile,
+                    seedBatchId = OrynFakePoolSeedData.RANDOM_POOL_BATCH_ID,
+                    scenario = "random_preference_pool",
+                    isSynthetic = true,
+                    preferredAgeMin = 18,
+                    preferredAgeMax = 77,
+                    preferredMaxDistanceKm = 80,
+                    datingPreferences = profile.datingPreferences
+                )
+            }
+        }
 
-        LaunchedEffect(useLiveFirestore) {
-            if (!useLiveFirestore) {
-                liveStatusNote = "Local 100-profile dev cohort (50 Man / 50 Woman)"
+        LaunchedEffect(sourceMode, isSyncingFakePool, localRandomRevision) {
+            when (sourceMode) {
+                "local1000" -> {
+                    liveStatusNote = "Local 1,000 randomized preference pool (500 Man / 500 Woman)"
+                    return@LaunchedEffect
+                }
+                "local100" -> {
+                    liveStatusNote = "Local 100-profile dev cohort (50 Man / 50 Woman)"
+                    return@LaunchedEffect
+                }
+            }
+            if (isSyncingFakePool) {
+                val p = syncProgress
+                liveStatusNote = if (p != null) {
+                    "Writing random pool to Firebase Firestore (${p.first}/${p.second})..."
+                } else {
+                    "Writing 1,000 random users to Firebase Firestore..."
+                }
                 return@LaunchedEffect
             }
             val signedInUid = Firebase.auth.currentUser?.uid
             if (signedInUid == null) {
-                liveStatusNote = "Sign in with Google first to query live staging Firestore /profiles"
+                liveStatusNote = "Sign in with Google first to generate or query 1,000 users in Firestore /profiles"
                 liveRecords = emptyList()
                 return@LaunchedEffect
             }
-            liveStatusNote = "Querying Firestore /profiles where discoverable == true (synthetic filter)..."
+            liveStatusNote = "Querying Firestore /profiles where discoverable == true (up to 1,250)..."
             try {
                 val db = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
                 val snap = db.collection("profiles")
                     .whereEqualTo("discoverable", true)
+                    .limit(1500)
                     .get()
                     .await()
                 val parsed = snap.documents.mapNotNull { SyntheticScenarioSuite.fromSnapshot(it) }
                 liveRecords = parsed
+                val pool1000Count = parsed.count { it.seedBatchId == OrynFakePoolSeedData.RANDOM_POOL_BATCH_ID }
                 liveStatusNote = if (parsed.isEmpty()) {
-                    "0 synthetic profiles found in Firestore yet."
+                    "0 synthetic profiles found in Firestore yet. Tap Generate 1,000 Random Users below."
                 } else {
-                    "Loaded ${parsed.size} synthetic profile(s) from Firebase Firestore."
+                    "Loaded ${parsed.size} synthetic profile(s) from Firebase Firestore ($pool1000Count in random 1,000 pool)."
                 }
             } catch (e: Exception) {
                 liveStatusNote = "Firestore query failed: ${e.message ?: "unavailable"}"
@@ -180,10 +222,17 @@ object SyntheticInspectorEntry {
             }
         }
 
-        val activeRecords = if (useLiveFirestore) liveRecords else localCohort
+        val activeRecords = when (sourceMode) {
+            "firebase" -> liveRecords
+            "local100" -> localCohort
+            else -> local1000Cohort
+        }
         val scenarioDiagnostics = remember(activeRecords) {
-            if (activeRecords.isEmpty()) emptyList()
-            else SyntheticScenarioSuite.evaluateAllScenarios(activeRecords)
+            if (activeRecords.isEmpty() || activeRecords.all { it.scenario == "random_preference_pool" }) {
+                emptyList()
+            } else {
+                SyntheticScenarioSuite.evaluateAllScenarios(activeRecords)
+            }
         }
 
         var genderFilter by remember { mutableStateOf("ALL") }
@@ -255,12 +304,23 @@ object SyntheticInspectorEntry {
                     ) {
                         item {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilterChip(
-                                    selected = !useLiveFirestore,
-                                    onClick = { useLiveFirestore = false },
+                                    selected = sourceMode == "local1000",
+                                    onClick = { sourceMode = "local1000" },
+                                    label = { Text("Demo 1000 Random") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = OrynEspresso,
+                                        selectedLabelColor = OrynCream
+                                    )
+                                )
+                                FilterChip(
+                                    selected = sourceMode == "local100",
+                                    onClick = { sourceMode = "local100" },
                                     label = { Text("Local 100 Cohort") },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = OrynEspresso,
@@ -268,14 +328,136 @@ object SyntheticInspectorEntry {
                                     )
                                 )
                                 FilterChip(
-                                    selected = useLiveFirestore,
-                                    onClick = { useLiveFirestore = true },
-                                    label = { Text("Staging Firestore") },
+                                    selected = sourceMode == "firebase",
+                                    onClick = { sourceMode = "firebase" },
+                                    label = { Text("Firebase Firestore (1000 Pool)") },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = OrynEspresso,
                                         selectedLabelColor = OrynCream
                                     )
                                 )
+                            }
+                        }
+
+                        if (sourceMode == "local1000") {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = OrynSurfacePure,
+                                    border = BorderStroke(1.dp, OrynOutline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "DEMO 1,000 RANDOM POOL",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OrynTerracotta,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "Active alongside demo profiles in Interactive Demo Discover.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = OrynUmber
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = {
+                                                SyntheticDiscoverBridge.regenerateRandom1000Profiles()
+                                                OrynCompatibilityEngine.invalidateAllCachedScores()
+                                                localRandomRevision += 1
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = OrynTerracotta,
+                                                contentColor = OrynCream
+                                            )
+                                        ) {
+                                            Text("Regen 1000")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (sourceMode == "firebase") {
+                            item {
+                                val signedIn = isLiveSession && Firebase.auth.currentUser != null
+                                val pool1000Count = liveRecords.count {
+                                    it.seedBatchId == OrynFakePoolSeedData.RANDOM_POOL_BATCH_ID
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = OrynSurfacePure,
+                                    border = BorderStroke(1.dp, OrynOutline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "1,000 RANDOM PREFERENCE POOL ON FIREBASE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OrynTerracotta,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (signedIn) {
+                                                "Generates 1,000 randomized profiles (500 Men / 500 Women) derived from randomized age, ethnicity, heritage, faith, lifestyle, and family preferences."
+                                            } else {
+                                                "Sign in with Google on the live Firebase session to write or regenerate the 1,000 random-preference user pool in Firestore."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = OrynUmber
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Button(
+                                                onClick = { onGenerate1000PoolToFirestore(false) },
+                                                enabled = signedIn && !isSyncingFakePool,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = OrynEspresso,
+                                                    contentColor = OrynCream
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("inspector_generate_1000_firebase_button")
+                                            ) {
+                                                val progressText = syncProgress?.let { "${it.first}/${it.second}" }
+                                                    ?: "$pool1000Count/${OrynFakePoolSeedData.RANDOM_POOL_SIZE}"
+                                                Text(
+                                                    text = if (isSyncingFakePool) "Seeding $progressText..."
+                                                    else if (pool1000Count >= OrynFakePoolSeedData.RANDOM_POOL_SIZE) "Verify 1000 ($pool1000Count)"
+                                                    else "Generate 1000 ($pool1000Count)"
+                                                )
+                                            }
+                                            if (pool1000Count > 0) {
+                                                Button(
+                                                    onClick = { onGenerate1000PoolToFirestore(true) },
+                                                    enabled = signedIn && !isSyncingFakePool,
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = OrynTerracotta,
+                                                        contentColor = OrynCream
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("inspector_regenerate_1000_firebase_button")
+                                                ) {
+                                                    Text("Regenerate Fresh 1000")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 

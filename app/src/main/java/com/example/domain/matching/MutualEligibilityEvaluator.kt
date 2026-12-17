@@ -129,7 +129,7 @@ object MutualEligibilityEvaluator {
                     }
                     .forEach { add(it) }
             }
-            if (seeker.hijabMandatory && requiredHijabSet.isNotEmpty()) {
+            if ((seeker.hijabMandatory || prefs.preferredHijabStatus.dealbreaker) && requiredHijabSet.isNotEmpty()) {
                 val candHijab = candidate.hijabStatus.trim()
                 if (candHijab.isBlank() || candHijab.equals(OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED, ignoreCase = true)) {
                     reasons += EligibilityFailureReason.HIJAB_UNDISCLOSED_EXCLUDED
@@ -307,10 +307,10 @@ object MutualEligibilityEvaluator {
         }
 
         // Marriage Intention Gate (fail-closed if mandatory and missing/mismatched)
-        val requiredMarriageIntentions = (seeker.acceptedMarriageIntentions + prefs.datingIntentions.selectedValues)
+        val requiredMarriageIntentions = seeker.acceptedMarriageIntentions
             .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         if (policy.enforceMarriageIntentionConstraint &&
-            (seeker.marriageIntentionMandatory || prefs.datingIntentions.dealbreaker) &&
+            seeker.marriageIntentionMandatory &&
             requiredMarriageIntentions.isNotEmpty()
         ) {
             if (candIntention.isBlank()) {
@@ -422,6 +422,17 @@ object MutualEligibilityEvaluator {
                     )
                 ) {
                     reasons += EligibilityFailureReason.EDUCATION_DEALBREAKER_MISMATCH
+                }
+            }
+            if (prefs.ethnicity.dealbreaker && prefs.ethnicity.selectedValues.isNotEmpty()) {
+                if (!DatingPreferences.matchesEthnicityPreference(
+                        candidateHeritage = candidate.heritage,
+                        candidateNationalities = candidate.nationalities,
+                        originCountryIso3 = candidate.originGeo.countryIso3,
+                        selectedEthnicities = prefs.ethnicity.selectedValues
+                    )
+                ) {
+                    reasons += EligibilityFailureReason.ETHNICITY_DEALBREAKER_MISMATCH
                 }
             }
         }

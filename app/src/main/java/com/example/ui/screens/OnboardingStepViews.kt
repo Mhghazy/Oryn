@@ -2018,8 +2018,6 @@ fun OnboardingPartnerPrefsStepView(
     minAge: Float,
     maxAge: Float,
     onAgeRangeChange: (Float, Float) -> Unit,
-    openToAllTraditions: Boolean,
-    onOpenToAllChange: (Boolean) -> Unit,
     acceptedTraditions: List<String>,
     onToggleTradition: (String) -> Unit,
     verifiedOnly: Boolean,
@@ -2085,64 +2083,23 @@ fun OnboardingPartnerPrefsStepView(
     Spacer(modifier = Modifier.height(16.dp))
 
     OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Age Window", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                Text("${minAge.roundToInt()} – ${maxAge.roundToInt()} yrs", style = MaterialTheme.typography.titleSmall, color = OrynTerracotta)
-            }
-            RangeSlider(
-                value = minAge..maxAge,
-                onValueChange = { onAgeRangeChange(it.start, it.endInclusive) },
-                valueRange = 18f..65f,
-                colors = SliderDefaults.colors(
-                    thumbColor = OrynEspresso,
-                    activeTrackColor = OrynTerracotta,
-                    inactiveTrackColor = OrynSand
-                )
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(14.dp))
-    com.example.ui.components.PartnerHijabPreferenceSelector(
-        preferredHijabStatus = preferredHijabStatus,
-        hijabMandatory = hijabMandatory,
-        onPreferredChange = onPreferredHijabChange,
-        onMandatoryChange = onHijabMandatoryChange
-    )
-
-    Spacer(modifier = Modifier.height(14.dp))
-    OrynEditorialCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Open to All Religions", style = MaterialTheme.typography.titleSmall, color = OrynInk)
-                    Text("Evaluate faith compatibility via scoring instead of exclusion", style = MaterialTheme.typography.bodySmall, color = OrynUmber)
-                }
-                Switch(
-                    checked = openToAllTraditions,
-                    onCheckedChange = onOpenToAllChange,
-                    colors = SwitchDefaults.colors(checkedThumbColor = OrynCream, checkedTrackColor = OrynEspresso)
-                )
-            }
-
-            if (!openToAllTraditions) {
-                Text("Accepted Religions", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OrynFaithCatalog.primaryUiTraditions
-                        .filter { it != "Prefer not to disclose" }
-                        .forEach { t ->
-                            OrynSelectableChip(
-                                label = OrynFaithCatalog.bilingualLabelFor(t),
-                                selected = t in acceptedTraditions,
-                                onClick = { onToggleTradition(t) }
-                            )
-                        }
-                }
+            Text("Accepted Religions", style = MaterialTheme.typography.labelSmall, color = OrynTerracotta)
+            Text(
+                text = "Select preferred religions or leave empty for no religion filter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = OrynUmber
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrynFaithCatalog.primaryUiTraditions
+                    .filter { it != "Prefer not to disclose" }
+                    .forEach { t ->
+                        OrynSelectableChip(
+                            label = OrynFaithCatalog.bilingualLabelFor(t),
+                            selected = t in acceptedTraditions,
+                            onClick = { onToggleTradition(t) }
+                        )
+                    }
             }
 
             StrictPreferenceSwitchRow(
@@ -2205,13 +2162,14 @@ fun OnboardingPartnerPrefsStepView(
 
             val primaryRes = preferredResidenceLocations.firstOrNull() ?: com.example.domain.catalog.GeoAddressTier()
             com.example.ui.components.AdaptiveGeoHierarchySelector(
-                title = "Preferred Current Residence (5-Tier)",
+                title = "Preferred Current Residence",
                 value = primaryRes,
                 onValueChange = { updated ->
                     val rest = preferredResidenceLocations.drop(1)
                     onPreferredResidenceLocationsChange(if (updated.hasAny()) listOf(updated) + rest else rest)
                 },
                 allowClearAll = true,
+                includeDistrict = false,
                 testTagPrefix = "pref_res_geo"
             )
             if (preferredResidenceLocations.any { it.hasAny() }) {
@@ -2225,13 +2183,14 @@ fun OnboardingPartnerPrefsStepView(
 
             val primaryOrigin = preferredOriginLocations.firstOrNull() ?: com.example.domain.catalog.GeoAddressTier()
             com.example.ui.components.AdaptiveGeoHierarchySelector(
-                title = "Preferred Country / Region of Origin (5-Tier)",
+                title = "Preferred Country / Region of Origin",
                 value = primaryOrigin,
                 onValueChange = { updated ->
                     val rest = preferredOriginLocations.drop(1)
                     onPreferredOriginLocationsChange(if (updated.hasAny()) listOf(updated) + rest else rest)
                 },
                 allowClearAll = true,
+                includeDistrict = false,
                 testTagPrefix = "pref_orig_geo"
             )
             if (preferredOriginLocations.any { it.hasAny() }) {
@@ -2323,14 +2282,25 @@ fun OnboardingPartnerPrefsStepView(
     com.example.ui.components.DatingPreferencesSummaryCard(
         preferences = datingPreferences,
         onOpenPreferences = { showDatingPrefsModal = true },
-        testTag = "onboarding_dating_preferences_button"
+        testTag = "onboarding_dating_preferences_button",
+        minAge = minAge.roundToInt().toLong(),
+        maxAge = maxAge.roundToInt().toLong()
     )
 
     if (showDatingPrefsModal) {
         com.example.ui.components.DatingPreferencesModalSheet(
             initialPreferences = datingPreferences,
             onDismiss = { showDatingPrefsModal = false },
-            onSavePreferences = onDatingPreferencesChange
+            initialMinAge = minAge.roundToInt().toLong(),
+            initialMaxAge = maxAge.roundToInt().toLong(),
+            onSavePreferencesWithAge = { updated, newMinAge, newMaxAge ->
+                onAgeRangeChange(newMinAge.toFloat(), newMaxAge.toFloat())
+                val hijabChoice = updated.preferredHijabStatus.selectedValues.firstOrNull()
+                    ?: OrynFaithCatalog.PREFERRED_HIJAB_NO_PREFERENCE
+                onPreferredHijabChange(hijabChoice)
+                onHijabMandatoryChange(updated.preferredHijabStatus.dealbreaker)
+                onDatingPreferencesChange(updated)
+            }
         )
     }
 }

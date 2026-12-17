@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -157,6 +158,7 @@ private data class OrynNavTab(
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         enableEdgeToEdge(
@@ -439,12 +441,14 @@ private fun AuthenticatedOrynShell(
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = backStackEntry?.destination?.route
 
-                val tabs = listOf(
-                    OrynNavTab(OrynRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore, "tab_discover"),
-                    OrynNavTab(OrynRoutes.LIKES, "Likes", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "tab_likes"),
-                    OrynNavTab(OrynRoutes.MATCHES, "Matches", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_matches"),
-                    OrynNavTab(OrynRoutes.PROFILE, "Profile", Icons.Filled.Person, Icons.Outlined.Person, "tab_profile")
-                )
+                val tabs = remember {
+                    listOf(
+                        OrynNavTab(OrynRoutes.DISCOVER, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore, "tab_discover"),
+                        OrynNavTab(OrynRoutes.LIKES, "Likes", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder, "tab_likes"),
+                        OrynNavTab(OrynRoutes.MATCHES, "Matches", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "tab_matches"),
+                        OrynNavTab(OrynRoutes.PROFILE, "Profile", Icons.Filled.Person, Icons.Outlined.Person, "tab_profile")
+                    )
+                }
 
                 val showNavChrome = !(currentRoute == OrynRoutes.MATCHES && activeMatchId != null) &&
                     currentRoute != OrynRoutes.SETTINGS &&

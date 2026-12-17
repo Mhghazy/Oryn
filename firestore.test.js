@@ -321,7 +321,7 @@ test("UserAccount complete sync & PII isolation: full create, full update, multi
         heightMinCm: 165,
         heightMaxCm: 190,
         heightDealbreaker: true,
-        datingIntentions: { selectedValues: ["Life partner"], dealbreaker: true },
+        maritalStatus: { selectedValues: ["Single"], dealbreaker: true },
         education: { selectedValues: ["Postgrad"], dealbreaker: false },
       },
       favoriteVenues: [
@@ -356,6 +356,17 @@ test("UserAccount complete sync & PII isolation: full create, full update, multi
     aliceDb.collection("users").doc(ALICE_UID).update({
       maxDistanceKm: 80,
       updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+
+  // Removed Marriage Intention key inside datingPreferences fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      datingPreferences: {
+        heightOpenToAll: true,
+        datingIntentions: { selectedValues: ["Seeking marriage within 1 year"], dealbreaker: true },
+      },
+      updatedAt: new Date(Date.now() - 600),
     })
   );
 
@@ -421,6 +432,17 @@ test("DiscoveryProfile complete sync: full create/update, discoverable query, gh
   // Shadow/Ghost field injection (including forbidden @DocumentId "id") fails
   const badProfile = { ...validFullProfile(BOB_UID, "Omar", now, true), id: BOB_UID };
   await assertFails(bobDb.collection("profiles").doc("ghost_profile").set(badProfile));
+
+  // Removed Marriage Intention key inside profile datingPreferences fails
+  await assertFails(
+    aliceDb.collection("profiles").doc(ALICE_UID).update({
+      datingPreferences: {
+        heightOpenToAll: true,
+        datingIntentions: { selectedValues: ["Seeking marriage within 1 year"], dealbreaker: true },
+      },
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
 
   // Owner delete succeeds, cross-user delete fails
   await assertFails(bobDb.collection("profiles").doc(ALICE_UID).delete());

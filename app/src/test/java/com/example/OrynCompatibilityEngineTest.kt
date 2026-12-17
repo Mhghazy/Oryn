@@ -227,8 +227,8 @@ class OrynCompatibilityEngineTest {
 
         val strictPrefs = DatingPreferences()
             .withCategoryUpdated(
-                category = DatingPreferenceCategory.DATING_INTENTIONS,
-                selectedValues = listOf("Life partner"),
+                category = DatingPreferenceCategory.FAMILY_PLANS,
+                selectedValues = listOf("Want children"),
                 dealbreaker = true
             )
             .withCategoryUpdated(
@@ -242,7 +242,130 @@ class OrynCompatibilityEngineTest {
             candidates = generatedWomen,
             excludedUids = emptySet()
         )
+        assertTrue(strictRanked.isNotEmpty())
         assertTrue(strictRanked.size < openRanked.size)
-        assertTrue(strictRanked.all { it.datingIntentions == "Life partner" && it.drinking == "No" })
+        assertTrue(strictRanked.all { it.familyPlans == "Want children" && it.drinking == "No" })
+    }
+
+    @Test
+    fun `ethnicity preference supports multi-select, open to all exclusivity, and dealbreaker filtering`() {
+        assertFalse(DatingPreferenceCategory.ETHNICITY.singleSelect)
+        assertEquals(
+            listOf(
+                "White",
+                "Black",
+                "Arab & North African",
+                "Asian",
+                "Indian",
+                "Latino",
+                "Mixed",
+                "Other",
+                "Open to all"
+            ),
+            DatingPreferenceCategory.ETHNICITY.options
+        )
+
+        val multiPrefs = DatingPreferences()
+            .withCategoryUpdated(
+                category = DatingPreferenceCategory.ETHNICITY,
+                selectedValues = listOf("Arab & North African", "Asian"),
+                dealbreaker = true
+            )
+        assertEquals(listOf("Arab & North African", "Asian"), multiPrefs.ethnicity.selectedValues)
+
+        val openToAllPrefs = multiPrefs.withCategoryUpdated(
+            category = DatingPreferenceCategory.ETHNICITY,
+            selectedValues = listOf("Arab & North African", "Asian", "Open to all"),
+            dealbreaker = true
+        )
+        assertEquals(listOf("Open to all"), openToAllPrefs.ethnicity.selectedValues)
+
+        val specificAfterOpenPrefs = openToAllPrefs.withCategoryUpdated(
+            category = DatingPreferenceCategory.ETHNICITY,
+            selectedValues = listOf("Open to all", "Latino", "Mixed"),
+            dealbreaker = true
+        )
+        assertEquals(listOf("Latino", "Mixed"), specificAfterOpenPrefs.ethnicity.selectedValues)
+
+        val myProfile = DiscoveryProfile(
+            userId = "man_ethnicity_tester",
+            displayName = "Zayd",
+            age = 30L,
+            gender = "Man",
+            interestedIn = listOf("Woman"),
+            latitude = 51.5203,
+            longitude = -0.1554
+        )
+        val arabWoman = DiscoveryProfile(
+            userId = "w_arab",
+            displayName = "Salma",
+            age = 27L,
+            gender = "Woman",
+            interestedIn = listOf("Man"),
+            heritage = "Egyptian Arab & North African",
+            latitude = 51.5203,
+            longitude = -0.1554,
+            discoverable = true
+        )
+        val asianWoman = DiscoveryProfile(
+            userId = "w_asian",
+            displayName = "Hana",
+            age = 28L,
+            gender = "Woman",
+            interestedIn = listOf("Man"),
+            heritage = "Japanese Asian",
+            latitude = 51.5203,
+            longitude = -0.1554,
+            discoverable = true
+        )
+        val latinoWoman = DiscoveryProfile(
+            userId = "w_latino",
+            displayName = "Sofia",
+            age = 28L,
+            gender = "Woman",
+            interestedIn = listOf("Man"),
+            heritage = "Colombian Latino",
+            latitude = 51.5203,
+            longitude = -0.1554,
+            discoverable = true
+        )
+
+        val strictAccount = UserAccount(
+            userId = myProfile.userId,
+            minAge = 20,
+            maxAge = 45,
+            maxDistanceKm = 100,
+            openToAllTraditions = true,
+            datingPreferences = multiPrefs
+        )
+        val strictRanked = OrynCompatibilityEngine.filterAndRank(
+            account = strictAccount,
+            myProfile = myProfile,
+            candidates = listOf(arabWoman, asianWoman, latinoWoman),
+            excludedUids = emptySet()
+        )
+        assertEquals(setOf("w_arab", "w_asian"), strictRanked.map { it.userId }.toSet())
+
+        val openToAllAccount = strictAccount.copy(datingPreferences = openToAllPrefs)
+        val openToAllRanked = OrynCompatibilityEngine.filterAndRank(
+            account = openToAllAccount,
+            myProfile = myProfile,
+            candidates = listOf(arabWoman, asianWoman, latinoWoman),
+            excludedUids = emptySet()
+        )
+        assertEquals(setOf("w_arab", "w_asian", "w_latino"), openToAllRanked.map { it.userId }.toSet())
+
+        val flexibleAccount = strictAccount.copy(
+            datingPreferences = multiPrefs.copy(
+                ethnicity = multiPrefs.ethnicity.copy(dealbreaker = false)
+            )
+        )
+        val flexibleRanked = OrynCompatibilityEngine.filterAndRank(
+            account = flexibleAccount,
+            myProfile = myProfile,
+            candidates = listOf(arabWoman, asianWoman, latinoWoman),
+            excludedUids = emptySet()
+        )
+        assertEquals(setOf("w_arab", "w_asian", "w_latino"), flexibleRanked.map { it.userId }.toSet())
     }
 }

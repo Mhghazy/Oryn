@@ -105,14 +105,10 @@ object OrynDemoSeedData {
             heightMinCm = 173,
             heightMaxCm = 196,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(
-                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
-                dealbreaker = false
-            ),
             children = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            drinking = PreferenceCategoryFilter(listOf("No", "Sometimes"), dealbreaker = false),
+            drinking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             education = PreferenceCategoryFilter(listOf("Undergrad", "Postgrad"), dealbreaker = false)
         )
     )
@@ -202,12 +198,8 @@ object OrynDemoSeedData {
             heightMinCm = 158,
             heightMaxCm = 178,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(
-                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
-                dealbreaker = false
-            ),
             children = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
-            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             drinking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             education = PreferenceCategoryFilter(listOf("Undergrad", "Postgrad"), dealbreaker = false)
@@ -297,11 +289,7 @@ object OrynDemoSeedData {
             heightMinCm = 172,
             heightMaxCm = 194,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(
-                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
-                dealbreaker = false
-            ),
-            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             education = PreferenceCategoryFilter(listOf("Postgrad"), dealbreaker = false)
         )
@@ -387,12 +375,8 @@ object OrynDemoSeedData {
         politics = "Moderate",
         datingPreferences = DatingPreferences(
             heightOpenToAll = true,
-            datingIntentions = PreferenceCategoryFilter(
-                listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
-                dealbreaker = false
-            ),
             children = PreferenceCategoryFilter(listOf("No", "Yes"), dealbreaker = false),
-            familyPlans = PreferenceCategoryFilter(listOf("Want children", "Open to children"), dealbreaker = false),
+            familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
         )
     )
@@ -475,10 +459,6 @@ object OrynDemoSeedData {
             heightMinCm = 156,
             heightMaxCm = 180,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(
-                listOf("Seeking marriage within 1–2 years", "Serious marriage intention"),
-                dealbreaker = false
-            ),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false)
         )
     )
@@ -561,10 +541,6 @@ object OrynDemoSeedData {
             heightMinCm = 174,
             heightMaxCm = 195,
             heightDealbreaker = false,
-            datingIntentions = PreferenceCategoryFilter(
-                listOf("Seeking marriage within 1 year", "Family-involved marriage introduction"),
-                dealbreaker = false
-            ),
             children = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),
             familyPlans = PreferenceCategoryFilter(listOf("Want children"), dealbreaker = false),
             smoking = PreferenceCategoryFilter(listOf("No"), dealbreaker = false),

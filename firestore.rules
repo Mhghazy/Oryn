@@ -105,7 +105,7 @@ service cloud.firestore {
              d.get('verifiedMembersOnly', false) is bool &&
              d.get('mapDiscoveryEnabled', true) is bool &&
              d.get('mapThemeMode', 'auto') in ['auto', 'light', 'dark', 'immersive'] &&
-             optMap(d, 'datingPreferences', 20) &&
+             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 19 && !('datingIntentions' in d.datingPreferences))) &&
              optList(d, 'favoriteVenues', 20) &&
              optList(d, 'passedUids', 100) &&
              optList(d, 'blockedUids', 100) &&
@@ -141,7 +141,7 @@ service cloud.firestore {
              optBool(d, 'idVerified') &&
              d.discoverable is bool &&
              optBool(d, 'isSynthetic') &&
-             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 20)) &&
+             (!('datingPreferences' in d) || (d.datingPreferences is map && d.datingPreferences.size() <= 19 && !('datingIntentions' in d.datingPreferences))) &&
              (!('hijabStatus' in d) || d.hijabStatus in ['', 'Hijab', 'No Hijab', 'Undisclosed']) &&
              optBool(d, 'hasChildren') &&
              (!('childrenCount' in d) || (d.childrenCount is int && d.childrenCount >= 0 && d.childrenCount <= 20)) &&

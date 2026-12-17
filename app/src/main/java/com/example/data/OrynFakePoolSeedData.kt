@@ -53,6 +53,7 @@ data class FakePoolRecord(
             "locationPrecision" to obfuscated.precision,
             "mapDiscoveryEnabled" to profile.mapDiscoveryEnabled,
             "lifestyleTags" to profile.lifestyleTags.take(12),
+            "heightCm" to profile.heightCm.coerceIn(135, 220),
             "promptQuestion" to profile.promptQuestion.take(120),
             "promptAnswer" to profile.promptAnswer.take(400),
             "photoUrl" to profile.photoUrl.take(500),
@@ -103,13 +104,24 @@ data class FakePoolRecord(
         }
         return map
     }
+
+    fun toFirestoreUpdateMap(): Map<String, Any> {
+        val map = toFirestoreMap(createdByUid = "").toMutableMap()
+        map.remove("userId")
+        map.remove("createdByUid")
+        map.remove("createdAt")
+        map.remove("isSynthetic")
+        return map
+    }
 }
 
 object OrynFakePoolSeedData {
 
     const val DEFAULT_BATCH_ID = "oryn_dev_batch_01"
     const val DEMO_SHOWCASE_BATCH_ID = "oryn_demo_showcase_01"
-    const val TOTAL_APP_POOL_COUNT = 106
+    const val RANDOM_POOL_BATCH_ID = "oryn_random_1000"
+    const val RANDOM_POOL_SIZE = 1000
+    const val TOTAL_APP_POOL_COUNT = RANDOM_POOL_SIZE
 
     private val maleNames = listOf(
         "Kieran", "Rami", "Soren", "Idris", "Callum", "Zayd", "Mateo", "Nabil", "Tarek", "Alistair",
@@ -166,19 +178,32 @@ object OrynFakePoolSeedData {
         defaultRecords.associate { it.profile.userId to it.scenario }
     }
 
+    val randomPoolIds: Set<String> by lazy {
+        (0 until RANDOM_POOL_SIZE).map { randomPoolUserId(it) }.toSet()
+    }
+
+    fun randomPoolUserId(indexZeroBased: Int): String =
+        "syn_pool1000_${(indexZeroBased + 1).toString().padStart(4, '0')}"
+
     fun isFakePoolUser(userId: String): Boolean =
-        userId.startsWith("syn_") || scenarioByUserId.containsKey(userId)
+        userId.startsWith("syn_")
 
     fun isSeedableAppPoolUser(userId: String): Boolean =
         isFakePoolUser(userId) || userId.startsWith("demo_")
 
-    fun scenarioFor(userId: String): String? = scenarioByUserId[userId]
+    fun scenarioFor(userId: String): String? =
+        when {
+            userId.startsWith("syn_pool1000_") -> "random_pool"
+            userId.startsWith("syn_") -> scenarioByUserId[userId]
+            else -> null
+        }
 
     fun default100Records(): List<FakePoolRecord> = defaultRecords
 
     fun demoShowcaseRecords(): List<FakePoolRecord> = showcaseRecords
 
-    fun allSeedableAppPoolRecords(): List<FakePoolRecord> = showcaseRecords + defaultRecords
+    fun allSeedableAppPoolRecords(seed: Long = Random.nextLong()): List<FakePoolRecord> =
+        generateRandom1000Pool(count = RANDOM_POOL_SIZE, seed = seed)
 
     fun generateCohort(
         batchId: String = DEFAULT_BATCH_ID,
@@ -289,16 +314,20 @@ object OrynFakePoolSeedData {
             }
             "low_compatibility" -> {
                 age = 36L
+                maritalStatus = "Divorced"
                 faith = "Other"
                 branch = "Other"
                 school = "Traditional Practice"
                 practice = "Quiet & Personal"
+                dietary = "No Specific Restriction"
                 city = "Dubai"
                 hood = "DIFC"
                 lat = 25.2116
                 lon = 55.2816
                 tags = divergentTags.take(3)
+                originGeo = GeoAddressTier("East Asia", "JPN", "Japan", "Tokyo", "Tokyo", "Shibuya")
                 residenceGeo = GeoAddressTier("Middle East", "ARE", "United Arab Emirates", "Dubai", "Dubai", "DIFC")
+                natList = listOf("JPN")
             }
             "incompatible_age" -> {
                 age = if (idx % 2 == 0) 19L else 66L
@@ -368,7 +397,7 @@ object OrynFakePoolSeedData {
         val marriageOptions = OrynFaithCatalog.marriageIntentionOptions
         val marriageIntention = when (scenario) {
             "high_compatibility" -> marriageOptions[0]
-            "incompatible_relationship_goals" -> marriageOptions.last()
+            "incompatible_relationship_goals", "low_compatibility" -> marriageOptions.last()
             else -> marriageOptions[rng.nextInt(marriageOptions.size)]
         }
         val hasChildBool = age >= 36 && rng.nextInt(100) < 28
@@ -386,7 +415,8 @@ object OrynFakePoolSeedData {
 
         val familyPlansOptions = DatingPreferenceCategory.FAMILY_PLANS.options
         val familyPlans = when (scenario) {
-            "high_compatibility" -> if (idx % 2 == 0) "Want children" else "Open to children"
+            "high_compatibility" -> "Want children"
+            "low_compatibility" -> "Don't want children"
             else -> familyPlansOptions[rng.nextInt(familyPlansOptions.size)]
         }
         val drugs = "No"
@@ -419,6 +449,15 @@ object OrynFakePoolSeedData {
         val nativeLang = if (originGeo.countryIso3 in setOf("EGY", "SYR", "MAR", "SAU", "JOR")) "Arabic" else "English"
         val spokenLangs = if (nativeLang == "Arabic") listOf("Arabic", "English") else listOf("English", "Arabic")
 
+        val heritage = when (originGeo.countryIso3) {
+            "EGY" -> "Egyptian Arab & North African"
+            "SYR" -> "Syrian Levantine Arab"
+            "MAR" -> "Moroccan North African"
+            "SAU" -> "Saudi Arab"
+            "GBR" -> if (idx % 2 == 0) "White British" else "British Mixed"
+            else -> "Mixed"
+        }
+
         val profile = DiscoveryProfile(
             userId = userId,
             displayName = name,
@@ -433,6 +472,7 @@ object OrynFakePoolSeedData {
             practiceLevel = practice,
             dietaryLiving = dietary,
             heightCm = heightCm,
+            heritage = heritage,
             primaryNationality = natList.first(),
             dualNationality = natList.getOrElse(1) { "" },
             nationalities = natList,
@@ -525,7 +565,12 @@ object OrynFakePoolSeedData {
             if (rng.nextInt(100) < openChancePercent || category.options.isEmpty()) {
                 return PreferenceCategoryFilter(selectedValues = emptyList(), dealbreaker = false)
             }
-            val pool = category.options
+            val pool = category.options.filterNot {
+                it.equals(DatingPreferences.OPEN_TO_ALL_OPTION, ignoreCase = true)
+            }
+            if (pool.isEmpty()) {
+                return PreferenceCategoryFilter(selectedValues = emptyList(), dealbreaker = false)
+            }
             val count = rng.nextInt(1, maxSelect.coerceAtMost(pool.size) + 1)
             val picked = pool.shuffled(rng).take(count)
             return PreferenceCategoryFilter(
@@ -534,43 +579,341 @@ object OrynFakePoolSeedData {
             )
         }
 
-        val intentionsFilter = when (scenario) {
-            "high_compatibility" -> PreferenceCategoryFilter(
-                selectedValues = listOf("Seeking marriage within 1 year", "Seeking marriage within 1–2 years"),
-                dealbreaker = true
-            )
-            "incompatible_relationship_goals" -> PreferenceCategoryFilter(
-                selectedValues = listOf("Family-involved marriage introduction"),
-                dealbreaker = true
-            )
-            else -> randomFilter(DatingPreferenceCategory.MARRIAGE_INTENTIONS, openChancePercent = 20, maxSelect = 2, dealbreakerChancePercent = 40)
-        }
-
         val familyFilter = when (scenario) {
             "high_compatibility" -> PreferenceCategoryFilter(
-                selectedValues = listOf("Want children", "Open to children"),
+                selectedValues = listOf("Want children"),
                 dealbreaker = false
             )
-            else -> randomFilter(DatingPreferenceCategory.FAMILY_PLANS, openChancePercent = 25, maxSelect = 2, dealbreakerChancePercent = 35)
+            else -> randomFilter(DatingPreferenceCategory.FAMILY_PLANS, openChancePercent = 25, maxSelect = 1, dealbreakerChancePercent = 35)
         }
 
         val allowDealbreakers = scenario != "asymmetric_mutual_preferences"
-        return DatingPreferences(
+        val ethnicityFilter = if (rng.nextInt(100) < 20) {
+            PreferenceCategoryFilter(
+                selectedValues = listOf(DatingPreferences.OPEN_TO_ALL_OPTION),
+                dealbreaker = false
+            )
+        } else {
+            randomFilter(
+                DatingPreferenceCategory.ETHNICITY,
+                openChancePercent = 45,
+                maxSelect = 3,
+                dealbreakerChancePercent = if (allowDealbreakers) 20 else 0
+            )
+        }
+        val basePrefs = DatingPreferences(
             heightOpenToAll = heightOpen,
             heightMinCm = hMin,
             heightMaxCm = hMax,
             heightDealbreaker = allowDealbreakers && !heightOpen && rng.nextInt(100) < 30,
-            datingIntentions = intentionsFilter.let { if (allowDealbreakers) it else it.copy(dealbreaker = false) },
             maritalStatus = randomFilter(DatingPreferenceCategory.MARITAL_STATUS, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0),
             children = randomFilter(DatingPreferenceCategory.CHILDREN, openChancePercent = 35, maxSelect = 1, dealbreakerChancePercent = if (allowDealbreakers) 30 else 0),
             familyPlans = familyFilter.let { if (allowDealbreakers) it else it.copy(dealbreaker = false) },
             smoking = if (rng.nextInt(100) < 60) {
                 PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = allowDealbreakers && rng.nextInt(100) < 45)
             } else {
-                randomFilter(DatingPreferenceCategory.SMOKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0)
+                randomFilter(DatingPreferenceCategory.SMOKING, openChancePercent = 35, maxSelect = 1, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0)
             },
-            drinking = randomFilter(DatingPreferenceCategory.DRINKING, openChancePercent = 35, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 30 else 0),
-            education = randomFilter(DatingPreferenceCategory.EDUCATION, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0)
+            drinking = randomFilter(DatingPreferenceCategory.DRINKING, openChancePercent = 35, maxSelect = 1, dealbreakerChancePercent = if (allowDealbreakers) 30 else 0),
+            education = randomFilter(DatingPreferenceCategory.EDUCATION, openChancePercent = 40, maxSelect = 2, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0),
+            ethnicity = ethnicityFilter,
+            preferredHijabStatus = if (gender == "Man") {
+                randomFilter(DatingPreferenceCategory.HIJAB_PREFERENCE, openChancePercent = 45, maxSelect = 1, dealbreakerChancePercent = if (allowDealbreakers) 25 else 0)
+            } else {
+                PreferenceCategoryFilter()
+            }
         )
+        return if (basePrefs.configuredCount() >= 2) {
+            basePrefs
+        } else {
+            basePrefs.copy(
+                familyPlans = if (basePrefs.familyPlans.selectedValues.isEmpty()) {
+                    PreferenceCategoryFilter(selectedValues = listOf("Want children"), dealbreaker = false)
+                } else {
+                    basePrefs.familyPlans
+                },
+                smoking = if (basePrefs.smoking.selectedValues.isEmpty()) {
+                    PreferenceCategoryFilter(selectedValues = listOf("No"), dealbreaker = false)
+                } else {
+                    basePrefs.smoking
+                }
+            )
+        }
+    }
+
+    private data class EthnicityGeoTemplate(
+        val ethnicity: String,
+        val heritage: String,
+        val originGeo: GeoAddressTier,
+        val nativeLang: String
+    )
+
+    private data class CityHubTemplate(
+        val city: String,
+        val neighborhoods: List<String>,
+        val lat: Double,
+        val lon: Double,
+        val residenceGeo: GeoAddressTier
+    )
+
+    private val ethnicityOriginTemplates = listOf(
+        EthnicityGeoTemplate("White", "White British", GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Marylebone"), "English"),
+        EthnicityGeoTemplate("White", "White French", GeoAddressTier("Europe", "FRA", "France", "Île-de-France", "Paris", "Le Marais"), "French"),
+        EthnicityGeoTemplate("Black", "Black Nigerian", GeoAddressTier("Sub-Saharan Africa", "NGA", "Nigeria", "Lagos State", "Lagos", "Victoria Island"), "English"),
+        EthnicityGeoTemplate("Black", "Black Ethiopian", GeoAddressTier("East Africa", "ETH", "Ethiopia", "Addis Ababa", "Addis Ababa", "Bole"), "Amharic"),
+        EthnicityGeoTemplate("Arab & North African", "Egyptian Arab & North African", GeoAddressTier("North Africa", "EGY", "Egypt", "Cairo Governorate", "Cairo", "Maadi"), "Arabic"),
+        EthnicityGeoTemplate("Arab & North African", "Syrian Levantine Arab", GeoAddressTier("Middle East", "SYR", "Syria", "Damascus Governorate", "Damascus", "Mazzeh"), "Arabic"),
+        EthnicityGeoTemplate("Arab & North African", "Moroccan North African", GeoAddressTier("North Africa", "MAR", "Morocco", "Casablanca-Settat", "Casablanca", "Maarif"), "Arabic"),
+        EthnicityGeoTemplate("Arab & North African", "Saudi Arab", GeoAddressTier("Middle East", "SAU", "Saudi Arabia", "Riyadh Province", "Riyadh", "Al Olaya"), "Arabic"),
+        EthnicityGeoTemplate("Asian", "Asian Malay", GeoAddressTier("Southeast Asia", "MYS", "Malaysia", "Kuala Lumpur", "Kuala Lumpur", "Mont Kiara"), "Malay"),
+        EthnicityGeoTemplate("Asian", "Pakistani Asian", GeoAddressTier("South Asia", "PAK", "Pakistan", "Punjab", "Lahore", "Gulberg"), "Urdu"),
+        EthnicityGeoTemplate("Asian", "Asian Indonesian", GeoAddressTier("Southeast Asia", "IDN", "Indonesia", "Jakarta", "Jakarta", "Kemang"), "Indonesian"),
+        EthnicityGeoTemplate("Indian", "Indian", GeoAddressTier("South Asia", "IND", "India", "Maharashtra", "Mumbai", "Bandra"), "English"),
+        EthnicityGeoTemplate("Latino", "Colombian Latino", GeoAddressTier("South America", "COL", "Colombia", "Bogotá", "Bogotá", "Chapinero"), "Spanish"),
+        EthnicityGeoTemplate("Latino", "Mexican Latino", GeoAddressTier("North America", "MEX", "Mexico", "Mexico City", "Mexico City", "Roma Norte"), "Spanish"),
+        EthnicityGeoTemplate("Mixed", "British Mixed", GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Kensington"), "English"),
+        EthnicityGeoTemplate("Other", "Turkish Anatolian (Other)", GeoAddressTier("Middle East", "TUR", "Turkey", "Istanbul Province", "Istanbul", "Nişantaşı"), "Turkish")
+    )
+
+    private val residenceHubTemplates = listOf(
+        CityHubTemplate("London", listOf("Marylebone", "Kensington", "Hampstead", "Greenwich", "Bloomsbury"), 51.5203, -0.1554, GeoAddressTier("Europe", "GBR", "United Kingdom", "London & South East", "London", "Marylebone")),
+        CityHubTemplate("Cairo", listOf("Maadi", "Zamalek", "New Cairo", "Nasr City"), 30.0444, 31.2357, GeoAddressTier("North Africa", "EGY", "Egypt", "Cairo Governorate", "Cairo", "Maadi")),
+        CityHubTemplate("Dubai", listOf("DIFC", "Jumeirah", "Downtown", "Marina"), 25.2116, 55.2816, GeoAddressTier("Middle East", "ARE", "United Arab Emirates", "Dubai", "Dubai", "DIFC")),
+        CityHubTemplate("New York", listOf("SoHo", "Upper West Side", "Brooklyn Heights", "Tribeca"), 40.7233, -74.0030, GeoAddressTier("North America", "USA", "United States", "New York", "New York", "SoHo")),
+        CityHubTemplate("Toronto", listOf("Yorkville", "Annex", "Rosedale", "Riverdale"), 43.6709, -79.3933, GeoAddressTier("North America", "CAN", "Canada", "Ontario", "Toronto", "Yorkville")),
+        CityHubTemplate("Istanbul", listOf("Nişantaşı", "Kadıköy", "Bebek", "Cihangir"), 41.0522, 28.9939, GeoAddressTier("Middle East", "TUR", "Turkey", "Istanbul Province", "Istanbul", "Nişantaşı")),
+        CityHubTemplate("Casablanca", listOf("Maarif", "Anfa", "Gauthier"), 33.5731, -7.5898, GeoAddressTier("North Africa", "MAR", "Morocco", "Casablanca-Settat", "Casablanca", "Maarif")),
+        CityHubTemplate("Riyadh", listOf("Al Olaya", "Al Malqa", "Diplomatic Quarter"), 24.7136, 46.6753, GeoAddressTier("Middle East", "SAU", "Saudi Arabia", "Riyadh Province", "Riyadh", "Al Olaya")),
+        CityHubTemplate("Kuala Lumpur", listOf("Mont Kiara", "Bangsar", "KLCC"), 3.1390, 101.6869, GeoAddressTier("Southeast Asia", "MYS", "Malaysia", "Kuala Lumpur", "Kuala Lumpur", "Mont Kiara")),
+        CityHubTemplate("Paris", listOf("Le Marais", "Saint-Germain", "Batignolles"), 48.8566, 2.3522, GeoAddressTier("Europe", "FRA", "France", "Île-de-France", "Paris", "Le Marais"))
+    )
+
+    private val surnames = listOf(
+        "Al-Mansoor", "Haddad", "Rahman", "Khoury", "El-Sayed", "Farooq", "Bennani", "Zaki",
+        "Nassar", "Darwish", "Qureshi", "Okafor", "Benali", "Salazar", "Alvarez", "Patel",
+        "Sharma", "Kaya", "Demir", "Sterling", "Bennett", "Lindqvist", "Moreau", "Suleiman",
+        "Tadesse", "Hakim", "Habib", "Malik", "Tariq", "Ibrahim"
+    )
+
+    fun generateRandom1000Pool(
+        count: Int = RANDOM_POOL_SIZE,
+        seed: Long = Random.nextLong(),
+        batchId: String = RANDOM_POOL_BATCH_ID
+    ): List<FakePoolRecord> {
+        val safeCount = count.coerceAtLeast(2)
+        val rng = Random(seed)
+        val occupations = listOf(
+            "Architect", "Product Designer", "Pediatric Physician", "Environmental Economist",
+            "Civil Engineer", "Literature Educator", "Urban Researcher", "Clinical Pharmacist",
+            "Data Scientist", "Corporate Counsel", "Financial Analyst", "Professor"
+        )
+        val highSchoolEdus = listOf("High school diploma", "Secondary Certificate")
+        val undergradEdus = listOf("Bachelor's Degree", "BSc Computer Science", "BA Literature", "BEng Civil Engineering")
+        val postgradEdus = listOf("Master's Degree", "MSc Architecture", "PhD Research Fellow", "MBA Finance")
+        val allEdus = highSchoolEdus + undergradEdus + postgradEdus
+
+        val traditions = listOf("Islam", "Christianity", "Other")
+        val traditionWeights = intArrayOf(64, 28, 8)
+        val marriageOptions = OrynFaithCatalog.marriageIntentionOptions
+        val politicsOptions = listOf("Moderate", "Traditional", "Community-Focused")
+
+        return (0 until safeCount).map { idx ->
+            val gender = if (idx % 2 == 0) "Man" else "Woman"
+            val userId = randomPoolUserId(idx)
+            val firstNames = if (gender == "Man") maleNames else femaleNames
+            val displayName = "${firstNames[rng.nextInt(firstNames.size)]} ${surnames[rng.nextInt(surnames.size)]}"
+                .take(60)
+
+            // 1. Generate random preferences first so user attributes reflect realistic preference-driven variation
+            val prefs = generateRandomDatingPreferences(
+                rng = rng,
+                gender = gender,
+                scenario = "random_pool"
+            )
+            val prefMin = rng.nextInt(18, 46)
+            val prefMax = (prefMin + rng.nextInt(6, 26)).coerceIn(prefMin, 77)
+            val prefDistChoices = listOf(25, 50, 80, 150, 300, 500)
+            val prefDist = prefDistChoices[rng.nextInt(prefDistChoices.size)]
+
+            // 2. Age: ~55% anchored around preference window, ~45% across 18..72
+            val age = if (rng.nextInt(100) < 55) {
+                rng.nextInt(prefMin, (prefMax + 1).coerceAtMost(73)).toLong().coerceIn(18L, 77L)
+            } else {
+                rng.nextInt(18, 70).toLong()
+            }
+
+            // 3. Ethnicity & Origin Geo: ~55% aligned with random ethnicity preference (when specific), else uniform
+            val specificEthPrefs = prefs.ethnicity.selectedValues.filterNot {
+                it.equals(DatingPreferences.OPEN_TO_ALL_OPTION, ignoreCase = true)
+            }
+            val ethTemplate = if (specificEthPrefs.isNotEmpty() && rng.nextInt(100) < 55) {
+                val targetEth = specificEthPrefs[rng.nextInt(specificEthPrefs.size)]
+                val matching = ethnicityOriginTemplates.filter { it.ethnicity.equals(targetEth, ignoreCase = true) }
+                if (matching.isNotEmpty()) matching[rng.nextInt(matching.size)]
+                else ethnicityOriginTemplates[rng.nextInt(ethnicityOriginTemplates.size)]
+            } else {
+                ethnicityOriginTemplates[rng.nextInt(ethnicityOriginTemplates.size)]
+            }
+
+            // 4. Residence Hub: ~35% London (default active location) for local density + ~65% global cities
+            val hub = if (rng.nextInt(100) < 35) {
+                residenceHubTemplates.first()
+            } else {
+                residenceHubTemplates[rng.nextInt(residenceHubTemplates.size)]
+            }
+            val neighborhood = hub.neighborhoods[rng.nextInt(hub.neighborhoods.size)]
+            val lat = (hub.lat + (rng.nextDouble() - 0.5) * 0.08).coerceIn(-89.0, 89.0)
+            val lon = (hub.lon + (rng.nextDouble() - 0.5) * 0.08).coerceIn(-179.0, 179.0)
+            val residenceGeo = hub.residenceGeo.copy(district = neighborhood)
+            val natList = listOf(ethTemplate.originGeo.countryIso3, hub.residenceGeo.countryIso3).distinct()
+
+            // 5. Marital status, Children, Family plans (preference-influenced)
+            val maritalStatus = if (prefs.maritalStatus.selectedValues.isNotEmpty() && rng.nextInt(100) < 50) {
+                prefs.maritalStatus.selectedValues[rng.nextInt(prefs.maritalStatus.selectedValues.size)]
+            } else {
+                pickWeighted(rng, OrynFaithCatalog.maritalStatusOptions, intArrayOf(74, 20, 6))
+            }
+            val hasChildBool = if (prefs.children.selectedValues.isNotEmpty() && rng.nextInt(100) < 50) {
+                prefs.children.selectedValues.first().equals("Yes", ignoreCase = true)
+            } else {
+                age >= 32 && rng.nextInt(100) < 25
+            }
+            val childCount = if (hasChildBool) rng.nextInt(1, 3) else 0
+            val childrenStatus = if (hasChildBool) "Yes" else "No"
+            val willingWithChildren = if (hasChildBool || rng.nextInt(100) < 55) "Open" else "Yes"
+
+            val familyPlans = if (prefs.familyPlans.selectedValues.isNotEmpty() && rng.nextInt(100) < 55) {
+                prefs.familyPlans.selectedValues.first()
+            } else {
+                pickWeighted(rng, DatingPreferenceCategory.FAMILY_PLANS.options, intArrayOf(64, 12, 24))
+            }
+
+            // 6. Faith hierarchy
+            val faith = pickWeighted(rng, traditions, traditionWeights)
+            val branches = OrynFaithCatalog.branchesFor(faith).filter { it != "Other" && !it.startsWith("Other ") }
+                .ifEmpty { listOf("Traditional") }
+            val branch = branches[rng.nextInt(branches.size)]
+            val schools = OrynFaithCatalog.schoolsFor(branch).filter { it != "Other" && it != "No particular school" }
+                .ifEmpty { listOf("Traditional Practice") }
+            val school = schools[rng.nextInt(schools.size)]
+            val practice = OrynFaithCatalog.practiceCadences[rng.nextInt((OrynFaithCatalog.practiceCadences.size - 1).coerceAtLeast(1))]
+            val dietary = OrynFaithCatalog.dietaryOptions[rng.nextInt(OrynFaithCatalog.dietaryOptions.size)]
+
+            // 7. Substances & Education & Height & Hijab (preference-influenced)
+            val smoking = if (prefs.smoking.selectedValues.isNotEmpty() && rng.nextInt(100) < 60) {
+                prefs.smoking.selectedValues.first()
+            } else {
+                pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(75, 18, 7))
+            }
+            val drinking = when {
+                faith == "Islam" && rng.nextInt(100) < 92 -> "No"
+                prefs.drinking.selectedValues.isNotEmpty() && rng.nextInt(100) < 55 -> prefs.drinking.selectedValues.first()
+                else -> pickWeighted(rng, listOf("No", "Sometimes", "Yes"), intArrayOf(58, 34, 8))
+            }
+            val education = if (prefs.education.selectedValues.isNotEmpty() && rng.nextInt(100) < 55) {
+                when (prefs.education.selectedValues[rng.nextInt(prefs.education.selectedValues.size)]) {
+                    "High school" -> highSchoolEdus[rng.nextInt(highSchoolEdus.size)]
+                    "Undergrad" -> undergradEdus[rng.nextInt(undergradEdus.size)]
+                    else -> postgradEdus[rng.nextInt(postgradEdus.size)]
+                }
+            } else {
+                allEdus[rng.nextInt(allEdus.size)]
+            }
+            val heightCm = if (gender == "Man") rng.nextInt(166, 197) else rng.nextInt(152, 181)
+            val hijabStatus = when {
+                gender == "Man" -> ""
+                faith == "Islam" -> pickWeighted(
+                    rng,
+                    listOf(OrynFaithCatalog.HIJAB_STATUS_HIJAB, OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB, OrynFaithCatalog.HIJAB_STATUS_UNDISCLOSED),
+                    intArrayOf(55, 35, 10)
+                )
+                else -> OrynFaithCatalog.HIJAB_STATUS_NO_HIJAB
+            }
+
+            val marriageIntention = marriageOptions[rng.nextInt(marriageOptions.size)]
+            val politics = politicsOptions[rng.nextInt(politicsOptions.size)]
+            val tags = coreTags.shuffled(rng).take(3)
+            val spokenLangs = listOf(ethTemplate.nativeLang, "English", if (hub.city == "Cairo" || hub.city == "Dubai" || hub.city == "Riyadh" || hub.city == "Casablanca") "Arabic" else "English")
+                .distinct()
+            val primaryPhoto = if (gender == "Man") {
+                if (idx % 4 == 0) "drawable://img_omar_portrait" else "drawable://img_daniel_portrait"
+            } else {
+                if (idx % 4 == 1) "drawable://img_maya_portrait" else "drawable://img_soraya_portrait"
+            }
+            val secondaryPhoto = if (gender == "Man") {
+                if (primaryPhoto.endsWith("omar_portrait")) "drawable://img_daniel_portrait" else "drawable://img_omar_portrait"
+            } else {
+                if (primaryPhoto.endsWith("maya_portrait")) "drawable://img_soraya_portrait" else "drawable://img_maya_portrait"
+            }
+
+            val profile = DiscoveryProfile(
+                userId = userId,
+                displayName = displayName,
+                age = age,
+                gender = gender,
+                interestedIn = defaultInterestedInForGender(gender),
+                maritalStatus = maritalStatus,
+                bio = "${occupations[rng.nextInt(occupations.size)]} in $neighborhood, ${hub.city} seeking intentional marriage compatibility and shared values.",
+                faith = faith,
+                faithBranch = branch,
+                schoolOfThought = school,
+                practiceLevel = practice,
+                dietaryLiving = dietary,
+                heightCm = heightCm,
+                heritage = ethTemplate.heritage,
+                primaryNationality = natList.first(),
+                dualNationality = natList.getOrElse(1) { "" },
+                nationalities = natList,
+                originGeo = ethTemplate.originGeo,
+                residenceGeo = residenceGeo,
+                nativeLanguage = ethTemplate.nativeLang,
+                spokenLanguages = spokenLangs,
+                languagePreferences = spokenLangs,
+                hijabStatus = hijabStatus,
+                hasChildren = hasChildBool,
+                childrenCount = childCount,
+                willingToMarryWithChildren = willingWithChildren,
+                occupation = occupations[rng.nextInt(occupations.size)],
+                education = education,
+                cityName = hub.city,
+                neighborhoodName = neighborhood,
+                latitude = lat,
+                longitude = lon,
+                lifestyleTags = tags,
+                promptQuestion = "Together, we could...",
+                promptAnswer = "Build a marriage anchored in kindness, shared values, and peaceful home life.",
+                photoUrl = primaryPhoto,
+                galleryPhotos = listOf(
+                    PhotoStorySlot(1, primaryPhoto, "Weekend walk near $neighborhood, ${hub.city}"),
+                    PhotoStorySlot(2, secondaryPhoto, "Quiet afternoon reflection in ${hub.city}")
+                ),
+                phoneVerified = false,
+                photoVerified = false,
+                idVerified = false,
+                isSynthetic = true,
+                discoverable = true,
+                marriageIntention = marriageIntention,
+                datingIntentions = marriageIntention,
+                childrenStatus = childrenStatus,
+                familyPlans = familyPlans,
+                drugs = "No",
+                smoking = smoking,
+                marijuana = "No",
+                drinking = drinking,
+                politics = politics,
+                datingPreferences = prefs
+            )
+
+            FakePoolRecord(
+                profile = profile,
+                seedBatchId = batchId,
+                scenario = "random_pool",
+                isSynthetic = true,
+                preferredAgeMin = prefMin,
+                preferredAgeMax = prefMax,
+                preferredMaxDistanceKm = prefDist,
+                datingPreferences = prefs
+            )
+        }
     }
 }
